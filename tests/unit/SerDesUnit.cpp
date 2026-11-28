@@ -42,8 +42,7 @@ class SerDesTest : public ::testing::Test {
   }};
 };
 
-// -----------------------------Happy Path Tests-----------------------------
-// -------------Serializer-------------
+/* Happy Results */
 
 // Test case for Serialize with valid input
 TEST_F(SerDesTest, SerializeValidInputReturnsOk) {
@@ -96,7 +95,6 @@ TEST_F(SerDesTest, SerializeEscapedBracketsAroundPlaceholderReturnsOk) {
   EXPECT_EQ(out, "<Alex>");
 }
 
-// -------------Deserializer-------------
 TEST_F(SerDesTest, DeserializeValidInputReturnsOk) {
   std::string name;
   std::string ip;
@@ -148,8 +146,7 @@ TEST_F(SerDesTest, DeserializeEscapedBracketsAroundPlaceholderReturnsOk) {
   EXPECT_EQ(name, "Alex");
 }
 
-// -----------------------------Error Path Tests-----------------------------
-// -------------Serializer-------------
+/* Error Results */
 TEST_F(SerDesTest, SerializeKeyNotFoundReturns) {
   std::string out;
   auto status =
@@ -206,7 +203,6 @@ TEST_F(SerDesTest, SerializeErrorLeavesOutUnchanged) {
   EXPECT_EQ(out, "KEEP");
 }
 
-// -------------Deserializer-------------
 TEST_F(SerDesTest, DeserializeKeyNotFoundReturns) {
   std::string name;
   std::string ip;
@@ -310,8 +306,7 @@ TEST_F(SerDesTest, DeserializeWrongEscapedBracketInTextMismatch) {
   EXPECT_EQ(status, ErrorCode::kMismatch);
 }
 
-// -----------------------------Edge Case Tests-----------------------------
-// -------------Serializer-------------
+/* Edge Case Results */
 TEST_F(SerDesTest, SerializeLiteralOnlyReturnsOk) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "ping");
@@ -406,7 +401,6 @@ TEST_F(SerDesTest, SerializeKeyIsCaseSensitiveKeyNotFound) {
   EXPECT_EQ(status, ErrorCode::kKeyNotFound);
 }
 
-// -------------Deserializer-------------
 TEST_F(SerDesTest, DeserializeLiteralOnlyReturnsOk) {
   auto status = stfuzz::utils::SerDes::Deserialize(table_, "ping", "PING");
   EXPECT_EQ(status, ErrorCode::kOk);
@@ -472,7 +466,7 @@ TEST_F(SerDesTest, DeserializeDelimiterInsideValueFirstMatchWins) {
   EXPECT_EQ(b, "y:z");
 }
 
-// -----------------------------Round Trip Tests-----------------------------
+/* Round Trip Results */
 TEST_F(SerDesTest, RoundTripValidInputReturnsSameValues) {
   std::string text;
   ASSERT_EQ(stfuzz::utils::SerDes::Serialize(text, table_, "login", "Alex",
