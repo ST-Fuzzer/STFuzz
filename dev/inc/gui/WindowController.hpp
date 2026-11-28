@@ -26,6 +26,8 @@ class WindowController : public QObject {
 
   [[nodiscard]] stfuzz::utils::ErrorCode OpenRunNameAndPathWindow();
 
+  [[nodiscard]] stfuzz::utils::ErrorCode OpenDevicesWindow();
+
   [[nodiscard]] stfuzz::utils::ErrorCode OpenMainWindow();
 
   QWidget* main_window() const { return main_window_; }
@@ -34,6 +36,9 @@ class WindowController : public QObject {
  private:
   void OnOpenRunRequested(const QString& folder);
   void OnNewRunRequested();
+  void OnRunNameContinued();
+  void OnDevicesPreviousRequested();
+  void OnDevicesRequested();
   void OnOpenMainWindowRequested();
 
   main_window::MainWindow* main_window_;

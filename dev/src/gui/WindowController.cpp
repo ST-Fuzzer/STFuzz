@@ -7,6 +7,7 @@
 #include <QtWidgets/qmessagebox.h>
 #include <QtWidgets/qwidget.h>
 
+#include "gui/DevicesWindow.hpp"
 #include "gui/MainWindow.hpp"
 #include "gui/RunNameAndPathWindow.hpp"
 #include "gui/StartWindow.hpp"
@@ -21,6 +22,7 @@ namespace {
 QString Text(const char* text) { return QString::fromUtf8(text); }
 
 using RunNameWindow = run_name_and_path_window::RunNameAndPathWindow;
+using DevicesWin = devices_window::DevicesWindow;
 bool IsValidRunFolder(const QString& folder) {
   const QDir dir(folder);
   return dir.exists(Text("config.json")) && dir.exists(Text("results.db"));
@@ -38,6 +40,8 @@ WindowController::WindowController(main_window::MainWindow* main_window,
             this, &WindowController::OnNewRunRequested);
     connect(main_window_, &main_window::MainWindow::OpenRunRequested, this,
             &WindowController::OnOpenRunRequested);
+    connect(main_window_, &main_window::MainWindow::DevicesRequested, this,
+            &WindowController::OnDevicesRequested);
   }
 }
 
@@ -99,6 +103,8 @@ stfuzz::utils::ErrorCode WindowController::OpenStartWindow() {
 
 stfuzz::utils::ErrorCode WindowController::OpenRunNameAndPathWindow() {
   auto* window = new RunNameWindow;
+  connect(window, &RunNameWindow::ContinueRequested, this,
+          &WindowController::OnRunNameContinued);
   connect(window, &RunNameWindow::OpenMainWindowRequested, this,
           &WindowController::OnOpenMainWindowRequested);
 
@@ -142,6 +148,39 @@ void WindowController::OnOpenRunRequested(const QString& folder) {
 
 void WindowController::OnOpenMainWindowRequested() {
   static_cast<void>(OpenMainWindow());
+}
+
+stfuzz::utils::ErrorCode WindowController::OpenDevicesWindow() {
+  auto* window = new DevicesWin;
+  connect(window, &DevicesWin::PreviousRequested, this,
+          &WindowController::OnDevicesPreviousRequested);
+  connect(window, &DevicesWin::OpenMainWindowRequested, this,
+          &WindowController::OnOpenMainWindowRequested);
+  // TODO(ahmed): Connect ContinueRequested to the Protocol and layer window.
+
+  const stfuzz::utils::ErrorCode result = ShowWindow(window);
+  if (!stfuzz::utils::IsOk(result)) {
+    delete window;
+  }
+  return result;
+}
+
+void WindowController::OnRunNameContinued() {
+  if (main_window_ != nullptr) {
+    main_window_->SetStepState(main_window::Step::kRunNameAndPath,
+                               main_window::StepState::kDone);
+    main_window_->SetStepState(main_window::Step::kDevices,
+                               main_window::StepState::kNotDone);
+  }
+  static_cast<void>(OpenDevicesWindow());
+}
+
+void WindowController::OnDevicesRequested() {
+  static_cast<void>(OpenDevicesWindow());
+}
+
+void WindowController::OnDevicesPreviousRequested() {
+  static_cast<void>(OpenRunNameAndPathWindow());
 }
 
 void WindowController::OnNewRunRequested() {
