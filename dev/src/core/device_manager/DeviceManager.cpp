@@ -23,7 +23,11 @@ namespace device_manager {
 
 namespace {
 
-constexpr std::uint16_t kStMicroelectronicsVendorId = 0x0483;
+// TODO(abdelrhman): Read the vendor id from the config.
+constexpr std::uint16_t kDefaultVendorId = 0x0483;
+
+// TODO(abdelrhman): Read the baud rate from the config.
+constexpr std::uint32_t kDefaultBaudRate = 921600;
 
 constexpr DWORD kReadIntervalTimeoutMs = 50;
 constexpr DWORD kReadTotalTimeoutMs = 1000;
@@ -114,7 +118,7 @@ utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices) {
     const std::string hardware_id =
         GetDeviceProperty(device_info, &device_data, SPDRP_HARDWAREID);
     device.supported = utils::IsOk(ParseVendorId(&vendor_id, hardware_id)) &&
-                       vendor_id == kStMicroelectronicsVendorId;
+                       vendor_id == kDefaultVendorId;
     device.connection_state = ConnectionState::kConnected;
     devices->push_back(device);
   }
@@ -123,13 +127,13 @@ utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices) {
   return utils::ErrorCode::kOk;
 }
 
-utils::ErrorCode ConfigurePort(HANDLE handle, BaudRate rate) {
+utils::ErrorCode ConfigurePort(HANDLE handle, std::uint32_t baud_rate) {
   DCB dcb{};
   dcb.DCBlength = sizeof(dcb);
   if (GetCommState(handle, &dcb) == 0) {
     return utils::ErrorCode::kPortConfigFailed;
   }
-  dcb.BaudRate = static_cast<DWORD>(rate);
+  dcb.BaudRate = baud_rate;
   dcb.ByteSize = 8;
   dcb.Parity = NOPARITY;
   dcb.StopBits = ONESTOPBIT;
@@ -166,23 +170,6 @@ DeviceManager::~DeviceManager() {
   for (const auto& entry : open_ports_) {
     CloseHandle(static_cast<HANDLE>(entry.second));
   }
-}
-
-utils::ErrorCode DeviceManager::Subscribe(IDeviceSubscriber* subscriber) {
-  if (subscriber == nullptr) {
-    return utils::ErrorCode::kInvalidArgument;
-  }
-  if (std::find(subscribers_.begin(), subscribers_.end(), subscriber) ==
-      subscribers_.end()) {
-    subscribers_.push_back(subscriber);
-  }
-  return utils::ErrorCode::kOk;
-}
-
-void DeviceManager::Unsubscribe(IDeviceSubscriber* subscriber) {
-  subscribers_.erase(
-      std::remove(subscribers_.begin(), subscribers_.end(), subscriber),
-      subscribers_.end());
 }
 
 void DeviceManager::NotifySubscribers(DeviceEvent event,
@@ -233,7 +220,7 @@ utils::ErrorCode DeviceManager::ScanPorts() {
                                        return other.port_name == entry.first;
                                      });
     if (!present && device.connection_state == ConnectionState::kConnected) {
-      ClosePort(entry.first);
+      static_cast<void>(ClosePort(entry.first));
       device.connection_state = ConnectionState::kDisconnected;
       device.health = DeviceHealth::kUnknown;
       NotifySubscribers(DeviceEvent::kDisconnected, device);
@@ -324,7 +311,10 @@ utils::ErrorCode DeviceManager::SetRole(const std::string& port_name,
 }
 
 utils::ErrorCode DeviceManager::SetBaudRate(const std::string& port_name,
-                                            BaudRate rate) {
+                                            std::uint32_t rate) {
+  if (rate == 0) {
+    return utils::ErrorCode::kInvalidBaudRate;
+  }
   const auto target = devices_.find(port_name);
   if (target == devices_.end()) {
     return utils::ErrorCode::kPortNotFound;
@@ -364,14 +354,14 @@ utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name) {
     return utils::ErrorCode::kPortOpenFailed;
   }
 
-  const utils::ErrorCode result = ConfigurePort(handle, BaudRate::kBaud921600);
+  const utils::ErrorCode result = ConfigurePort(handle, kDefaultBaudRate);
   if (!utils::IsOk(result)) {
     CloseHandle(handle);
     return result;
   }
 
   open_ports_[port_name] = handle;
-  return SetBaudRate(port_name, BaudRate::kBaud921600);
+  return SetBaudRate(port_name, kDefaultBaudRate);
 }
 
 utils::ErrorCode DeviceManager::ClosePort(const std::string& port_name) {
@@ -439,6 +429,23 @@ utils::ErrorCode DeviceManager::ReceiveFrame(DeviceRole role,
     }
   }
   return frame->empty() ? utils::ErrorCode::kTimeout : utils::ErrorCode::kOk;
+}
+
+utils::ErrorCode DeviceManager::Subscribe(IDeviceSubscriber* subscriber) {
+  if (subscriber == nullptr) {
+    return utils::ErrorCode::kInvalidArgument;
+  }
+  if (std::find(subscribers_.begin(), subscribers_.end(), subscriber) ==
+      subscribers_.end()) {
+    subscribers_.push_back(subscriber);
+  }
+  return utils::ErrorCode::kOk;
+}
+
+void DeviceManager::Unsubscribe(IDeviceSubscriber* subscriber) {
+  subscribers_.erase(
+      std::remove(subscribers_.begin(), subscribers_.end(), subscriber),
+      subscribers_.end());
 }
 
 }  // namespace device_manager

@@ -41,17 +41,23 @@ class DeviceManager {
   [[nodiscard]] utils::ErrorCode ScanPorts();
 
   [[nodiscard]] std::vector<DeviceState> ShowDevices() const;
-  [[nodiscard]] utils::ErrorCode GetDevice(DeviceRole role, DeviceState* device) const;
+  [[nodiscard]] utils::ErrorCode GetDevice(DeviceRole role,
+                                           DeviceState* device) const;
   [[nodiscard]] ConnectionState GetConnectionState() const;
 
-  [[nodiscard]] utils::ErrorCode SetRole(const std::string& port_name, DeviceRole role);
-  [[nodiscard]] utils::ErrorCode SetBaudRate(const std::string& port_name, std::uint32_t rate);
-  [[nodiscard]] utils::ErrorCode SetHealth(const std::string& port_name, DeviceHealth health);
+  [[nodiscard]] utils::ErrorCode SetRole(const std::string& port_name,
+                                         DeviceRole role);
+  [[nodiscard]] utils::ErrorCode SetBaudRate(const std::string& port_name,
+                                             std::uint32_t rate);
+  [[nodiscard]] utils::ErrorCode SetHealth(const std::string& port_name,
+                                           DeviceHealth health);
 
   [[nodiscard]] utils::ErrorCode OpenPort(const std::string& port_name);
   [[nodiscard]] utils::ErrorCode ClosePort(const std::string& port_name);
-  [[nodiscard]] utils::ErrorCode SendFrame(DeviceRole role, const std::string& frame);
-  [[nodiscard]] utils::ErrorCode ReceiveFrame(DeviceRole role, std::string* frame);
+  [[nodiscard]] utils::ErrorCode SendFrame(DeviceRole role,
+                                           const std::string& frame);
+  [[nodiscard]] utils::ErrorCode ReceiveFrame(DeviceRole role,
+                                              std::string* frame);
 
   [[nodiscard]] utils::ErrorCode Subscribe(IDeviceSubscriber* subscriber);
   void Unsubscribe(IDeviceSubscriber* subscriber);
@@ -59,7 +65,8 @@ class DeviceManager {
  private:
   void UpdateDevice(const DeviceState& found);
   void NotifySubscribers(DeviceEvent event, const DeviceState& device);
-  [[nodiscard]] utils::ErrorCode FindOpenPort(DeviceRole role, void** handle) const;
+  [[nodiscard]] utils::ErrorCode FindOpenPort(DeviceRole role,
+                                              void** handle) const;
 
   std::vector<IDeviceSubscriber*> subscribers_;
   std::map<std::string, DeviceState> devices_;
