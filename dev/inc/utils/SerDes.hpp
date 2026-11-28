@@ -29,13 +29,16 @@ class SerDes {
     size_t next = 0;
 
     while (true) {
-      const size_t open = fmt.find('<');
-      text += fmt.substr(0, open);
-      if (open == std::string_view::npos) {
+      std::string literal;
+      if (!TakeLiteral(fmt, literal)) {
+        return stfuzz::utils::ErrorCode::kInvalidFormat;
+      }
+      text += literal;
+      if (fmt.empty()) {
         break;
       }
 
-      const size_t close = fmt.find('>', open);
+      const size_t close = fmt.find('>');
       if (close == std::string_view::npos) {
         return stfuzz::utils::ErrorCode::kInvalidFormat;
       }
@@ -69,18 +72,20 @@ class SerDes {
     size_t next = 0;
 
     while (true) {
-      const size_t open = fmt.find('<');
-      const std::string_view literal = fmt.substr(0, open);
+      std::string literal;
+      if (!TakeLiteral(fmt, literal)) {
+        return stfuzz::utils::ErrorCode::kInvalidFormat;
+      }
 
       if (text.substr(0, literal.size()) != literal) {
         return stfuzz::utils::ErrorCode::kMismatch;
       }
       text.remove_prefix(literal.size());
-      if (open == std::string_view::npos) {
+      if (fmt.empty()) {
         break;
       }
 
-      const size_t close = fmt.find('>', open);
+      const size_t close = fmt.find('>');
       if (close == std::string_view::npos) {
         return stfuzz::utils::ErrorCode::kInvalidFormat;
       }
@@ -89,7 +94,12 @@ class SerDes {
         return stfuzz::utils::ErrorCode::kMissingArgument;
       }
 
-      const std::string_view following = fmt.substr(0, fmt.find('<'));
+      std::string_view peek = fmt;
+      std::string following;
+      if (!TakeLiteral(peek, following)) {
+        return stfuzz::utils::ErrorCode::kInvalidFormat;
+      }
+
       size_t end = text.size();
       if (!following.empty()) {
         end = text.find(following);
@@ -125,6 +135,22 @@ class SerDes {
       }
     }
     return stfuzz::utils::ErrorCode::kKeyNotFound;
+  }
+
+  static bool TakeLiteral(std::string_view& fmt, std::string& out) {
+    out.clear();
+    while (!fmt.empty()) {
+      char c = fmt.front();
+      if (c == '<') break;
+      if (c == '>') return false;
+      if (c == '\\' && fmt.size() > 1 && (fmt[1] == '<' || fmt[1] == '>')) {
+        fmt.remove_prefix(1);
+        c = fmt.front();
+      }
+      out += c;
+      fmt.remove_prefix(1);
+    }
+    return true;
   }
 };
 
