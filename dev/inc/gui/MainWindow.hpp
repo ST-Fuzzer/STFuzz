@@ -16,6 +16,7 @@ class MainWindow : public QMainWindow {
 
  signals:
   void NewRunRequested();
+  void RunNameAndPathRequested();
   void OpenRunRequested(const QString& folder);
 
  private:

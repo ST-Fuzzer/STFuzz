@@ -8,15 +8,19 @@
 #include <QtWidgets/qwidget.h>
 
 #include "gui/MainWindow.hpp"
+#include "gui/RunNameAndPathWindow.hpp"
 #include "gui/StartWindow.hpp"
 #include "utils/ErrorCode.hpp"
 
-namespace stfuzz::gui::window_controller {
+namespace stfuzz {
+namespace gui {
+namespace window_controller {
 
 namespace {
 
 QString Text(const char* text) { return QString::fromUtf8(text); }
 
+using RunNameWindow = run_name_and_path_window::RunNameAndPathWindow;
 bool IsValidRunFolder(const QString& folder) {
   const QDir dir(folder);
   return dir.exists(Text("config.json")) && dir.exists(Text("results.db"));
@@ -28,6 +32,10 @@ WindowController::WindowController(main_window::MainWindow* main_window,
                                    QObject* parent)
     : QObject(parent), main_window_(main_window) {
   if (main_window_ != nullptr) {
+    connect(main_window_, &main_window::MainWindow::NewRunRequested, this,
+            &WindowController::OnNewRunRequested);
+    connect(main_window_, &main_window::MainWindow::RunNameAndPathRequested,
+            this, &WindowController::OnNewRunRequested);
     connect(main_window_, &main_window::MainWindow::OpenRunRequested, this,
             &WindowController::OnOpenRunRequested);
   }
@@ -79,6 +87,20 @@ stfuzz::utils::ErrorCode WindowController::OpenStartWindow() {
           &WindowController::OnOpenRunRequested);
   connect(window, &start_window::StartWindow::OpenMainWindowRequested, this,
           &WindowController::OnOpenMainWindowRequested);
+  connect(window, &start_window::StartWindow::NewRunRequested, this,
+          &WindowController::OnNewRunRequested);
+
+  const stfuzz::utils::ErrorCode result = ShowWindow(window);
+  if (!stfuzz::utils::IsOk(result)) {
+    delete window;
+  }
+  return result;
+}
+
+stfuzz::utils::ErrorCode WindowController::OpenRunNameAndPathWindow() {
+  auto* window = new RunNameWindow;
+  connect(window, &RunNameWindow::OpenMainWindowRequested, this,
+          &WindowController::OnOpenMainWindowRequested);
 
   const stfuzz::utils::ErrorCode result = ShowWindow(window);
   if (!stfuzz::utils::IsOk(result)) {
@@ -122,4 +144,10 @@ void WindowController::OnOpenMainWindowRequested() {
   static_cast<void>(OpenMainWindow());
 }
 
-}  // namespace stfuzz::gui::window_controller
+void WindowController::OnNewRunRequested() {
+  static_cast<void>(OpenRunNameAndPathWindow());
+}
+
+}  // namespace window_controller
+}  // namespace gui
+}  // namespace stfuzz

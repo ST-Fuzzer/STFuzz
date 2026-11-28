@@ -10,7 +10,9 @@
 #include <QtWidgets/qpushbutton.h>
 #include <QtWidgets/qwidget.h>
 
-namespace stfuzz::gui::framed_dialog {
+namespace stfuzz {
+namespace gui {
+namespace framed_dialog {
 
 namespace {
 
@@ -121,4 +123,6 @@ void FramedDialog::HideDim() {
   dim_overlay_.clear();
 }
 
-}  // namespace stfuzz::gui::framed_dialog
+}  // namespace framed_dialog
+}  // namespace gui
+}  // namespace stfuzz

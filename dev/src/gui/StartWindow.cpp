@@ -11,7 +11,9 @@
 
 #include "gui/FramedDialog.hpp"
 
-namespace stfuzz::gui::start_window {
+namespace stfuzz {
+namespace gui {
+namespace start_window {
 
 namespace {
 
@@ -106,4 +108,6 @@ void StartWindow::OnOpenRunClicked() {
   emit OpenRunRequested(folder);
 }
 
-}  // namespace stfuzz::gui::start_window
+}  // namespace start_window
+}  // namespace gui
+}  // namespace stfuzz

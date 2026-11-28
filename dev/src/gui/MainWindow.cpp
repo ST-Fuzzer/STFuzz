@@ -325,6 +325,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
           &MainWindow::NewRunRequested);
   connect(findChild<QPushButton*>(Text("open_run")), &QPushButton::clicked,
           this, &MainWindow::OnOpenRunClicked);
+  const QList<QPushButton*> step_buttons =
+      findChildren<QPushButton*>(Text("step"));
+  if (!step_buttons.isEmpty()) {
+    connect(step_buttons.first(), &QPushButton::clicked, this,
+            &MainWindow::RunNameAndPathRequested);
+  }
   FillStatusBar(statusBar());
   resize(kWindowWidth, kWindowHeight);
 }

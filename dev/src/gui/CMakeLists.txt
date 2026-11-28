@@ -3,6 +3,8 @@ add_library(stfuzz_gui STATIC
   MainWindow.cpp
   StartWindow.cpp
   WindowController.cpp
+  RunNameAndPathWindow.cpp
+  ${STFUZZ_INC}/gui/RunNameAndPathWindow.hpp
   ${STFUZZ_INC}/gui/FramedDialog.hpp
   ${STFUZZ_INC}/gui/MainWindow.hpp
   ${STFUZZ_INC}/gui/StartWindow.hpp
