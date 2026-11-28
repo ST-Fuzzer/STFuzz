@@ -41,11 +41,12 @@ class SerDesTest : public ::testing::Test {
       {"dup", "second"},
   }};
 };
+
 // -----------------------------Happy Path Tests-----------------------------
 // -------------Serializer-------------
 
 // Test case for Serialize with valid input
-TEST_F(SerDesTest, Serialize_ValidInput_ReturnsOk) {
+TEST_F(SerDesTest, SerializeValidInputReturnsOk) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "login", "Alex",
                                                  "192.168.1.1");
@@ -54,7 +55,7 @@ TEST_F(SerDesTest, Serialize_ValidInput_ReturnsOk) {
   EXPECT_EQ(out, "User Alex logged in from 192.168.1.1!");
 }
 
-TEST_F(SerDesTest, Serialize_trailing_ReturnsOk) {
+TEST_F(SerDesTest, SerializeTrailingReturnsOk) {
   std::string out;
   auto status =
       stfuzz::utils::SerDes::Serialize(out, table_, "trailing", "12345");
@@ -62,7 +63,8 @@ TEST_F(SerDesTest, Serialize_trailing_ReturnsOk) {
   EXPECT_EQ(status, ErrorCode::kOk);
   EXPECT_EQ(out, "ID=12345");
 }
-TEST_F(SerDesTest, Serialize_withSpecialCharacters_ReturnsOk) {
+
+TEST_F(SerDesTest, SerializeWithSpecialCharactersReturnsOk) {
   std::string out;
   auto status =
       stfuzz::utils::SerDes::Serialize(out, table_, "comp1", "15", "19");
@@ -77,7 +79,7 @@ TEST_F(SerDesTest, Serialize_withSpecialCharacters_ReturnsOk) {
   EXPECT_EQ(out1, "20 is > 12");
 }
 
-TEST_F(SerDesTest, Serialize_EscapedBrackets_ReturnsOk) {
+TEST_F(SerDesTest, SerializeEscapedBracketsReturnsOk) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "esc_only");
 
@@ -85,7 +87,7 @@ TEST_F(SerDesTest, Serialize_EscapedBrackets_ReturnsOk) {
   EXPECT_EQ(out, "<tag>");
 }
 
-TEST_F(SerDesTest, Serialize_EscapedBracketsAroundPlaceholder_ReturnsOk) {
+TEST_F(SerDesTest, SerializeEscapedBracketsAroundPlaceholderReturnsOk) {
   std::string out;
   auto status =
       stfuzz::utils::SerDes::Serialize(out, table_, "esc_around_ph", "Alex");
@@ -95,8 +97,9 @@ TEST_F(SerDesTest, Serialize_EscapedBracketsAroundPlaceholder_ReturnsOk) {
 }
 
 // -------------Deserializer-------------
-TEST_F(SerDesTest, Deserialize_validInput_ReturnsOk) {
-  std::string name, ip;
+TEST_F(SerDesTest, DeserializeValidInputReturnsOk) {
+  std::string name;
+  std::string ip;
   auto status = stfuzz::utils::SerDes::Deserialize(
       table_, "login", "User Alex logged in from 192.168.1.1!", name, ip);
   EXPECT_EQ(status, ErrorCode::kOk);
@@ -104,7 +107,7 @@ TEST_F(SerDesTest, Deserialize_validInput_ReturnsOk) {
   EXPECT_EQ(ip, "192.168.1.1");
 }
 
-TEST_F(SerDesTest, Deserialize_trailing_ReturnsOk) {
+TEST_F(SerDesTest, DeserializeTrailingReturnsOk) {
   std::string id;
   auto status =
       stfuzz::utils::SerDes::Deserialize(table_, "trailing", "ID=12345", id);
@@ -112,15 +115,17 @@ TEST_F(SerDesTest, Deserialize_trailing_ReturnsOk) {
   EXPECT_EQ(id, "12345");
 }
 
-TEST_F(SerDesTest, Deserialize_withSpecialCharacters_ReturnsOk) {
-  std::string num1, num2;
+TEST_F(SerDesTest, DeserializeWithSpecialCharactersReturnsOk) {
+  std::string num1;
+  std::string num2;
   auto status = stfuzz::utils::SerDes::Deserialize(table_, "comp1",
                                                    "15 is < 19", num1, num2);
   EXPECT_EQ(status, ErrorCode::kOk);
   EXPECT_EQ(num1, "15");
   EXPECT_EQ(num2, "19");
 
-  std::string num3, num4;
+  std::string num3;
+  std::string num4;
   auto status1 = stfuzz::utils::SerDes::Deserialize(table_, "comp2",
                                                     "20 is > 12", num3, num4);
   EXPECT_EQ(status1, ErrorCode::kOk);
@@ -128,13 +133,13 @@ TEST_F(SerDesTest, Deserialize_withSpecialCharacters_ReturnsOk) {
   EXPECT_EQ(num4, "12");
 }
 
-TEST_F(SerDesTest, Deserialize_EscapedBrackets_ReturnsOk) {
+TEST_F(SerDesTest, DeserializeEscapedBracketsReturnsOk) {
   auto status = stfuzz::utils::SerDes::Deserialize(table_, "esc_only", "<tag>");
 
   EXPECT_EQ(status, ErrorCode::kOk);
 }
 
-TEST_F(SerDesTest, Deserialize_EscapedBracketsAroundPlaceholder_ReturnsOk) {
+TEST_F(SerDesTest, DeserializeEscapedBracketsAroundPlaceholderReturnsOk) {
   std::string name;
   auto status = stfuzz::utils::SerDes::Deserialize(table_, "esc_around_ph",
                                                    "<Alex>", name);
@@ -145,7 +150,7 @@ TEST_F(SerDesTest, Deserialize_EscapedBracketsAroundPlaceholder_ReturnsOk) {
 
 // -----------------------------Error Path Tests-----------------------------
 // -------------Serializer-------------
-TEST_F(SerDesTest, Serialize_KeyNotFound_Returns) {
+TEST_F(SerDesTest, SerializeKeyNotFoundReturns) {
   std::string out;
   auto status =
       stfuzz::utils::SerDes::Serialize(out, table_, "unknown_key", "Alex");
@@ -153,7 +158,7 @@ TEST_F(SerDesTest, Serialize_KeyNotFound_Returns) {
   EXPECT_EQ(status, ErrorCode::kKeyNotFound);
 }
 
-TEST_F(SerDesTest, Serialize_InvalidFormat_Returns) {
+TEST_F(SerDesTest, SerializeInvalidFormatReturns) {
   std::string out;
   auto status =
       stfuzz::utils::SerDes::Serialize(out, table_, "unclosed", "Alex");
@@ -161,14 +166,14 @@ TEST_F(SerDesTest, Serialize_InvalidFormat_Returns) {
   EXPECT_EQ(status, ErrorCode::kInvalidFormat);
 }
 
-TEST_F(SerDesTest, Serialize_MissingArgument_Returns) {
+TEST_F(SerDesTest, SerializeMissingArgumentReturns) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "login", "Alex");
 
   EXPECT_EQ(status, ErrorCode::kMissingArgument);
 }
 
-TEST_F(SerDesTest, Serialize_UnusedArgument_Returns) {
+TEST_F(SerDesTest, SerializeUnusedArgumentReturns) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "login", "Alex",
                                                  "192.168.1.1", "extra");
@@ -176,7 +181,7 @@ TEST_F(SerDesTest, Serialize_UnusedArgument_Returns) {
   EXPECT_EQ(status, ErrorCode::kUnusedArgument);
 }
 
-TEST_F(SerDesTest, Serialize_EscapedOpenThenBareClose_InvalidFormat) {
+TEST_F(SerDesTest, SerializeEscapedOpenThenBareCloseInvalidFormat) {
   std::string out;
   auto status =
       stfuzz::utils::SerDes::Serialize(out, table_, "esc_open_ph", "Alex");
@@ -184,7 +189,7 @@ TEST_F(SerDesTest, Serialize_EscapedOpenThenBareClose_InvalidFormat) {
   EXPECT_EQ(status, ErrorCode::kInvalidFormat);
 }
 
-TEST_F(SerDesTest, Serialize_EscapedOpenThenUnclosed_InvalidFormat) {
+TEST_F(SerDesTest, SerializeEscapedOpenThenUnclosedInvalidFormat) {
   std::string out;
   auto status =
       stfuzz::utils::SerDes::Serialize(out, table_, "esc_unclosed", "Alex");
@@ -192,7 +197,7 @@ TEST_F(SerDesTest, Serialize_EscapedOpenThenUnclosed_InvalidFormat) {
   EXPECT_EQ(status, ErrorCode::kInvalidFormat);
 }
 
-TEST_F(SerDesTest, Serialize_Error_LeavesOutUnchanged) {
+TEST_F(SerDesTest, SerializeErrorLeavesOutUnchanged) {
   std::string out = "KEEP";
   auto status =
       stfuzz::utils::SerDes::Serialize(out, table_, "esc_open_ph", "Alex");
@@ -202,62 +207,72 @@ TEST_F(SerDesTest, Serialize_Error_LeavesOutUnchanged) {
 }
 
 // -------------Deserializer-------------
-TEST_F(SerDesTest, Deserialize_KeyNotFound_Returns) {
-  std::string name, ip;
+TEST_F(SerDesTest, DeserializeKeyNotFoundReturns) {
+  std::string name;
+  std::string ip;
   auto status = stfuzz::utils::SerDes::Deserialize(
       table_, "unknown_key", "User Alex logged in from 192.168.1.1!", name, ip);
 
   EXPECT_EQ(status, ErrorCode::kKeyNotFound);
 }
 
-TEST_F(SerDesTest, Deserialize_Mismatch_First_Returns) {
-  std::string name, ip;
+TEST_F(SerDesTest, DeserializeMismatchFirstReturns) {
+  std::string name;
+  std::string ip;
   auto status = stfuzz::utils::SerDes::Deserialize(
       table_, "login", "Use Alex logged in from 192.168.1.1!", name, ip);
 
   EXPECT_EQ(status, ErrorCode::kMismatch);
 }
 
-TEST_F(SerDesTest, Deserialize_Missing_Delimeter_Returns) {
-  std::string name, ip;
+TEST_F(SerDesTest, DeserializeMissingDelimiterReturns) {
+  std::string name;
+  std::string ip;
   auto status = stfuzz::utils::SerDes::Deserialize(
       table_, "login", "User Alex logged in from 192.168.1.1", name, ip);
 
   EXPECT_EQ(status, ErrorCode::kMismatch);
 }
 
-TEST_F(SerDesTest, Deserialize_MisMatch_Last_Returns) {
-  std::string name, ip;
+TEST_F(SerDesTest, DeserializeMismatchLastReturns) {
+  std::string name;
+  std::string ip;
   auto status = stfuzz::utils::SerDes::Deserialize(
       table_, "login", "User Alex logged in from 192.168.1.1! extra", name, ip);
 
   EXPECT_EQ(status, ErrorCode::kMismatch);
 }
 
-TEST_F(SerDesTest, Deserialize_InvalidFormat_Returns) {
+TEST_F(SerDesTest, DeserializeInvalidFormatReturns) {
   std::string name;
   auto status = stfuzz::utils::SerDes::Deserialize(table_, "unclosed",
                                                    "User Alex logged in", name);
 
   EXPECT_EQ(status, ErrorCode::kInvalidFormat);
 }
-TEST_F(SerDesTest, Deserialize_MissingArgument_Returns) {
+
+TEST_F(SerDesTest, DeserializeMissingArgumentReturns) {
   std::string name;
   auto status = stfuzz::utils::SerDes::Deserialize(
       table_, "login", "User Alex logged in from 192.168.1.1!", name);
 
   EXPECT_EQ(status, ErrorCode::kMissingArgument);
 }
-TEST_F(SerDesTest, Deserialize_InvalidFormat_Adjacent_Returns) {
-  std::string name, ip, extra;
+
+TEST_F(SerDesTest, DeserializeInvalidFormatAdjacentReturns) {
+  std::string name;
+  std::string ip;
+  std::string extra;
   auto status = stfuzz::utils::SerDes::Deserialize(
       table_, "adjacent", "User Alex192.168.1.1", name, ip);
 
   EXPECT_EQ(status, ErrorCode::kInvalidFormat);
 }
 
-TEST_F(SerDesTest, Deserialize_UnusedArgument_Returns) {
-  std::string name, ip, extra;
+TEST_F(SerDesTest, DeserializeUnusedArgumentReturns) {
+  std::string name;
+  std::string ip;
+  std::string extra;
   auto status = stfuzz::utils::SerDes::Deserialize(
       table_, "login", "User Alex logged in from 192.168.1.1!", name, ip,
       extra);
@@ -265,7 +280,7 @@ TEST_F(SerDesTest, Deserialize_UnusedArgument_Returns) {
   EXPECT_EQ(status, ErrorCode::kUnusedArgument);
 }
 
-TEST_F(SerDesTest, Deserialize_EscapedOpenThenBareClose_InvalidFormat) {
+TEST_F(SerDesTest, DeserializeEscapedOpenThenBareCloseInvalidFormat) {
   std::string name;
   auto status =
       stfuzz::utils::SerDes::Deserialize(table_, "esc_open_ph", "<name>", name);
@@ -273,7 +288,7 @@ TEST_F(SerDesTest, Deserialize_EscapedOpenThenBareClose_InvalidFormat) {
   EXPECT_EQ(status, ErrorCode::kInvalidFormat);
 }
 
-TEST_F(SerDesTest, Deserialize_BareCloseInFollowingLiteral_InvalidFormat) {
+TEST_F(SerDesTest, DeserializeBareCloseInFollowingLiteralInvalidFormat) {
   std::string a;
   auto status =
       stfuzz::utils::SerDes::Deserialize(table_, "after_gt", "x:>", a);
@@ -281,14 +296,15 @@ TEST_F(SerDesTest, Deserialize_BareCloseInFollowingLiteral_InvalidFormat) {
   EXPECT_EQ(status, ErrorCode::kInvalidFormat);
 }
 
-TEST_F(SerDesTest, Deserialize_EscapedBracketsMissingInText_Mismatch) {
+TEST_F(SerDesTest, DeserializeEscapedBracketsMissingInTextMismatch) {
   auto status = stfuzz::utils::SerDes::Deserialize(table_, "esc_only", "tag");
 
   EXPECT_EQ(status, ErrorCode::kMismatch);
 }
 
-TEST_F(SerDesTest, Deserialize_WrongEscapedBracketInText_Mismatch) {
-  std::string num1, num2;
+TEST_F(SerDesTest, DeserializeWrongEscapedBracketInTextMismatch) {
+  std::string num1;
+  std::string num2;
   auto status = stfuzz::utils::SerDes::Deserialize(table_, "comp2",
                                                    "20 is < 12", num1, num2);
 
@@ -297,7 +313,7 @@ TEST_F(SerDesTest, Deserialize_WrongEscapedBracketInText_Mismatch) {
 
 // -----------------------------Edge Case Tests-----------------------------
 // -------------Serializer-------------
-TEST_F(SerDesTest, Serialize_LiteralOnly_ReturnsOk) {
+TEST_F(SerDesTest, SerializeLiteralOnlyReturnsOk) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "ping");
 
@@ -305,14 +321,14 @@ TEST_F(SerDesTest, Serialize_LiteralOnly_ReturnsOk) {
   EXPECT_EQ(out, "PING");
 }
 
-TEST_F(SerDesTest, Serialize_ExtraArguments_Returns) {
+TEST_F(SerDesTest, SerializeExtraArgumentsReturns) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "ping", "extra");
 
   EXPECT_EQ(status, ErrorCode::kUnusedArgument);
 }
 
-TEST_F(SerDesTest, Serialize_Unopened_ReturnsInvalidFormat) {
+TEST_F(SerDesTest, SerializeUnopenedReturnsInvalidFormat) {
   std::string out;
   auto status =
       stfuzz::utils::SerDes::Serialize(out, table_, "Unopened", "Alex");
@@ -320,7 +336,7 @@ TEST_F(SerDesTest, Serialize_Unopened_ReturnsInvalidFormat) {
   EXPECT_EQ(status, ErrorCode::kInvalidFormat);
 }
 
-TEST_F(SerDesTest, Serialize_empty_ReturnsOk) {
+TEST_F(SerDesTest, SerializeEmptyReturnsOk) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "empty");
 
@@ -328,7 +344,7 @@ TEST_F(SerDesTest, Serialize_empty_ReturnsOk) {
   EXPECT_EQ(out, "");
 }
 
-TEST_F(SerDesTest, Serialize_First_Last_ReturnsOk) {
+TEST_F(SerDesTest, SerializeFirstLastReturnsOk) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "login2", "Alex",
                                                  "192.168.1.2");
@@ -336,14 +352,14 @@ TEST_F(SerDesTest, Serialize_First_Last_ReturnsOk) {
   EXPECT_EQ(out, "Alex logged in from 192.168.1.2");
 }
 
-TEST_F(SerDesTest, Serialize_Single_ReturnsOk) {
+TEST_F(SerDesTest, SerializeSingleReturnsOk) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "single", "Alex");
   EXPECT_EQ(status, ErrorCode::kOk);
   EXPECT_EQ(out, "Alex");
 }
 
-TEST_F(SerDesTest, Serialize_BackslashBeforeOtherChar_KeptAsLiteral) {
+TEST_F(SerDesTest, SerializeBackslashBeforeOtherCharKeptAsLiteral) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "bs_normal");
 
@@ -351,7 +367,7 @@ TEST_F(SerDesTest, Serialize_BackslashBeforeOtherChar_KeptAsLiteral) {
   EXPECT_EQ(out, R"(a\b)");
 }
 
-TEST_F(SerDesTest, Serialize_TrailingBackslash_KeptAsLiteral) {
+TEST_F(SerDesTest, SerializeTrailingBackslashKeptAsLiteral) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "trail_bs");
 
@@ -359,7 +375,7 @@ TEST_F(SerDesTest, Serialize_TrailingBackslash_KeptAsLiteral) {
   EXPECT_EQ(out, R"(abc\)");
 }
 
-TEST_F(SerDesTest, Serialize_ArgWithSpecialCharacters_InsertedAsIs) {
+TEST_F(SerDesTest, SerializeArgWithSpecialCharactersInsertedAsIs) {
   std::string out;
   auto status =
       stfuzz::utils::SerDes::Serialize(out, table_, "single", R"(a<b>\c)");
@@ -368,7 +384,7 @@ TEST_F(SerDesTest, Serialize_ArgWithSpecialCharacters_InsertedAsIs) {
   EXPECT_EQ(out, R"(a<b>\c)");
 }
 
-TEST_F(SerDesTest, Serialize_EmptyArg_ReturnsOk) {
+TEST_F(SerDesTest, SerializeEmptyArgReturnsOk) {
   std::string out = "KEEP";
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "single", "");
 
@@ -376,7 +392,7 @@ TEST_F(SerDesTest, Serialize_EmptyArg_ReturnsOk) {
   EXPECT_EQ(out, "");
 }
 
-TEST_F(SerDesTest, Serialize_DuplicateKey_FirstEntryWins) {
+TEST_F(SerDesTest, SerializeDuplicateKeyFirstEntryWins) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "dup");
 
@@ -384,7 +400,7 @@ TEST_F(SerDesTest, Serialize_DuplicateKey_FirstEntryWins) {
   EXPECT_EQ(out, "first");
 }
 
-TEST_F(SerDesTest, Serialize_KeyIsCaseSensitive_KeyNotFound) {
+TEST_F(SerDesTest, SerializeKeyIsCaseSensitiveKeyNotFound) {
   std::string out;
   auto status = stfuzz::utils::SerDes::Serialize(out, table_, "Single", "Alex");
 
@@ -392,17 +408,17 @@ TEST_F(SerDesTest, Serialize_KeyIsCaseSensitive_KeyNotFound) {
 }
 
 // -------------Deserializer-------------
-TEST_F(SerDesTest, Deserialize_LiteralOnly_ReturnsOk) {
+TEST_F(SerDesTest, DeserializeLiteralOnlyReturnsOk) {
   auto status = stfuzz::utils::SerDes::Deserialize(table_, "ping", "PING");
   EXPECT_EQ(status, ErrorCode::kOk);
 }
 
-TEST_F(SerDesTest, Deserialize_Empty_ReturnsOk) {
+TEST_F(SerDesTest, DeserializeEmptyReturnsOk) {
   auto status = stfuzz::utils::SerDes::Deserialize(table_, "empty", "");
   EXPECT_EQ(status, ErrorCode::kOk);
 }
 
-TEST_F(SerDesTest, Deserialize_ExtraArguments_Returns) {
+TEST_F(SerDesTest, DeserializeExtraArgumentsReturns) {
   std::string extra;
   auto status =
       stfuzz::utils::SerDes::Deserialize(table_, "ping", "PING", extra);
@@ -410,7 +426,7 @@ TEST_F(SerDesTest, Deserialize_ExtraArguments_Returns) {
   EXPECT_EQ(status, ErrorCode::kUnusedArgument);
 }
 
-TEST_F(SerDesTest, Deserialize_Unopened_ReturnsInvalidFormat) {
+TEST_F(SerDesTest, DeserializeUnopenedReturnsInvalidFormat) {
   std::string name;
   auto status = stfuzz::utils::SerDes::Deserialize(table_, "Unopened",
                                                    "User Alex logged in", name);
@@ -418,8 +434,9 @@ TEST_F(SerDesTest, Deserialize_Unopened_ReturnsInvalidFormat) {
   EXPECT_EQ(status, ErrorCode::kInvalidFormat);
 }
 
-TEST_F(SerDesTest, Deserialize_First_Last_ReturnsOk) {
-  std::string name, ip;
+TEST_F(SerDesTest, DeserializeFirstLastReturnsOk) {
+  std::string name;
+  std::string ip;
   auto status = stfuzz::utils::SerDes::Deserialize(
       table_, "login2", "Alex logged in from 192.168.1.2", name, ip);
 
@@ -428,7 +445,7 @@ TEST_F(SerDesTest, Deserialize_First_Last_ReturnsOk) {
   EXPECT_EQ(ip, "192.168.1.2");
 }
 
-TEST_F(SerDesTest, Deserialize_Single_ReturnsOk) {
+TEST_F(SerDesTest, DeserializeSingleReturnsOk) {
   std::string name;
   auto status =
       stfuzz::utils::SerDes::Deserialize(table_, "single", "Alex", name);
@@ -437,7 +454,7 @@ TEST_F(SerDesTest, Deserialize_Single_ReturnsOk) {
   EXPECT_EQ(name, "Alex");
 }
 
-TEST_F(SerDesTest, Deserialize_EmptyValue_ReturnsOk) {
+TEST_F(SerDesTest, DeserializeEmptyValueReturnsOk) {
   std::string name = "KEEP";
   auto status = stfuzz::utils::SerDes::Deserialize(table_, "single", "", name);
 
@@ -445,8 +462,9 @@ TEST_F(SerDesTest, Deserialize_EmptyValue_ReturnsOk) {
   EXPECT_EQ(name, "");
 }
 
-TEST_F(SerDesTest, Deserialize_DelimiterInsideValue_FirstMatchWins) {
-  std::string a, b;
+TEST_F(SerDesTest, DeserializeDelimiterInsideValueFirstMatchWins) {
+  std::string a;
+  std::string b;
   auto status =
       stfuzz::utils::SerDes::Deserialize(table_, "colon", "x:y:z", a, b);
 
@@ -456,13 +474,14 @@ TEST_F(SerDesTest, Deserialize_DelimiterInsideValue_FirstMatchWins) {
 }
 
 // -----------------------------Round Trip Tests-----------------------------
-TEST_F(SerDesTest, RoundTrip_ValidInput_ReturnsSameValues) {
+TEST_F(SerDesTest, RoundTripValidInputReturnsSameValues) {
   std::string text;
   ASSERT_EQ(stfuzz::utils::SerDes::Serialize(text, table_, "login", "Alex",
                                              "192.168.1.1"),
             ErrorCode::kOk);
 
-  std::string name, ip;
+  std::string name;
+  std::string ip;
   auto status =
       stfuzz::utils::SerDes::Deserialize(table_, "login", text, name, ip);
 
@@ -471,13 +490,14 @@ TEST_F(SerDesTest, RoundTrip_ValidInput_ReturnsSameValues) {
   EXPECT_EQ(ip, "192.168.1.1");
 }
 
-TEST_F(SerDesTest, RoundTrip_ValuesWithBrackets_ReturnsSameValues) {
+TEST_F(SerDesTest, RoundTripValuesWithBracketsReturnsSameValues) {
   std::string text;
   ASSERT_EQ(
       stfuzz::utils::SerDes::Serialize(text, table_, "login", "a<b>", R"(c\d)"),
       ErrorCode::kOk);
 
-  std::string name, ip;
+  std::string name;
+  std::string ip;
   auto status =
       stfuzz::utils::SerDes::Deserialize(table_, "login", text, name, ip);
 
