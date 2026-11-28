@@ -36,7 +36,7 @@ QLineEdit:disabled { background: #eef0f4; color: #7b8a9e;
 constexpr int kWindowWidth = 480;
 constexpr int kSectionGap = 14;
 constexpr int kRowGap = 8;
-constexpr int kMaxRunNameLength = 255;
+constexpr int kMaxRunNameLength = 40;
 constexpr char16_t kFirstPrintable = 32;
 constexpr int kReservedDeviceNameLength = 4;
 
@@ -83,7 +83,7 @@ QString ValidateRunName(const QString& name) {
     return Text("Run name is required");
   }
   if (name.size() > kMaxRunNameLength) {
-    return Text("Run name must be 255 characters or fewer");
+    return Text("Run name must be 40 characters or fewer");
   }
   const QString forbidden = Text("\\/:*?\"<>|");
   for (const QChar character : name) {
