@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtCore/qstring.h>
 #include <QtWidgets/qmainwindow.h>
 #include <QtWidgets/qwidget.h>
 
@@ -15,7 +16,10 @@ class MainWindow : public QMainWindow {
 
  signals:
   void NewRunRequested();
-  void OpenRunRequested();
+  void OpenRunRequested(const QString& folder);
+
+ private:
+  void OnOpenRunClicked();
 };
 
 }  // namespace main_window

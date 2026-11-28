@@ -9,6 +9,7 @@
 #include <QtCore/qstringlist.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qcombobox.h>
+#include <QtWidgets/qfiledialog.h>
 #include <QtWidgets/qframe.h>
 #include <QtWidgets/qgridlayout.h>
 #include <QtWidgets/qheaderview.h>
@@ -303,7 +304,7 @@ void FillStatusBar(QStatusBar* bar) {
 }  // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-  setWindowTitle(Text("ST.fuzz"));
+  setWindowTitle(Text("ST.Fuzz"));
   setStyleSheet(Text(kStyleSheet));
 
   auto* central = new QWidget;
@@ -323,9 +324,18 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   connect(findChild<QPushButton*>(Text("new_run")), &QPushButton::clicked, this,
           &MainWindow::NewRunRequested);
   connect(findChild<QPushButton*>(Text("open_run")), &QPushButton::clicked,
-          this, &MainWindow::OpenRunRequested);
+          this, &MainWindow::OnOpenRunClicked);
   FillStatusBar(statusBar());
   resize(kWindowWidth, kWindowHeight);
+}
+
+void MainWindow::OnOpenRunClicked() {
+  const QString folder = QFileDialog::getExistingDirectory(
+      this, Text("Open run"), QString(), QFileDialog::ShowDirsOnly);
+  if (folder.isEmpty()) {
+    return;
+  }
+  emit OpenRunRequested(folder);
 }
 
 }  // namespace main_window
