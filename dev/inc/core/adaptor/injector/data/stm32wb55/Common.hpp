@@ -11,15 +11,15 @@ namespace data {
 namespace stm32wb55 {
 namespace common {
 
-inline constexpr std::array kEntries {
-  Entry{"vendor_id", "0x0483"},
-  Entry{"product_id", "0x374B"},
-  Entry{"device_name", "P-NUCLEO-WB55"},
+inline constexpr std::array kEntries{
+    Entry{"vendor_id", "0x0483"},
+    Entry{"product_id", "0x374B"},
+    Entry{"device_name", "P-NUCLEO-WB55"},
 
-  Entry{"baud_rate", "921600"},
-  Entry{"data_bits", "8"},
-  Entry{"parity", "none"},
-  Entry{"stop_bits", "1"},
+    Entry{"baud_rate", "921600"},
+    Entry{"data_bits", "8"},
+    Entry{"parity", "none"},
+    Entry{"stop_bits", "1"},
 };
 
 }  // namespace common
