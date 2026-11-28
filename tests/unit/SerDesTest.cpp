@@ -262,7 +262,6 @@ TEST_F(SerDesTest, DeserializeMissingArgumentReturns) {
 TEST_F(SerDesTest, DeserializeInvalidFormatAdjacentReturns) {
   std::string name;
   std::string ip;
-  std::string extra;
   auto status = stfuzz::utils::SerDes::Deserialize(
       table_, "adjacent", "User Alex192.168.1.1", name, ip);
 
