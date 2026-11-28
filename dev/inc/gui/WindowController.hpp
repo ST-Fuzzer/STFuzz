@@ -1,7 +1,9 @@
 #pragma once
 
 #include <QtCore/qobject.h>
+#include <QtCore/qstring.h>
 
+#include "gui/MainWindow.hpp"
 #include "utils/ErrorCode.hpp"
 
 class QDialog;
@@ -15,9 +17,12 @@ class WindowController : public QObject {
   Q_OBJECT
 
  public:
-  explicit WindowController(QWidget* main_window, QObject* parent = nullptr);
+  explicit WindowController(main_window::MainWindow* main_window,
+                            QObject* parent = nullptr);
 
   [[nodiscard]] stfuzz::utils::ErrorCode ShowWindow(QDialog* window);
+
+  [[nodiscard]] stfuzz::utils::ErrorCode OpenStartWindow();
 
   [[nodiscard]] stfuzz::utils::ErrorCode OpenMainWindow();
 
@@ -25,7 +30,10 @@ class WindowController : public QObject {
   QDialog* current_window() const { return current_window_; }
 
  private:
-  QWidget* main_window_;
+  void OnOpenRunRequested(const QString& folder);
+  void OnOpenMainWindowRequested();
+
+  main_window::MainWindow* main_window_;
   QDialog* current_window_ = nullptr;
 };
 

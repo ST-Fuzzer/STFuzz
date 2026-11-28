@@ -1,15 +1,37 @@
 #include "gui/WindowController.hpp"
 
+#include <QtCore/qdir.h>
 #include <QtCore/qobject.h>
+#include <QtCore/qstring.h>
 #include <QtWidgets/qdialog.h>
+#include <QtWidgets/qmessagebox.h>
 #include <QtWidgets/qwidget.h>
 
+#include "gui/MainWindow.hpp"
+#include "gui/StartWindow.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz::gui::window_controller {
 
-WindowController::WindowController(QWidget* main_window, QObject* parent)
-    : QObject(parent), main_window_(main_window) {}
+namespace {
+
+QString Text(const char* text) { return QString::fromUtf8(text); }
+
+bool IsValidRunFolder(const QString& folder) {
+  const QDir dir(folder);
+  return dir.exists(Text("config.json")) && dir.exists(Text("results.db"));
+}
+
+}  // namespace
+
+WindowController::WindowController(main_window::MainWindow* main_window,
+                                   QObject* parent)
+    : QObject(parent), main_window_(main_window) {
+  if (main_window_ != nullptr) {
+    connect(main_window_, &main_window::MainWindow::OpenRunRequested, this,
+            &WindowController::OnOpenRunRequested);
+  }
+}
 
 stfuzz::utils::ErrorCode WindowController::ShowWindow(QDialog* window) {
   if (main_window_ == nullptr) {
@@ -51,6 +73,20 @@ stfuzz::utils::ErrorCode WindowController::ShowWindow(QDialog* window) {
   return stfuzz::utils::ErrorCode::kOk;
 }
 
+stfuzz::utils::ErrorCode WindowController::OpenStartWindow() {
+  auto* window = new start_window::StartWindow;
+  connect(window, &start_window::StartWindow::OpenRunRequested, this,
+          &WindowController::OnOpenRunRequested);
+  connect(window, &start_window::StartWindow::OpenMainWindowRequested, this,
+          &WindowController::OnOpenMainWindowRequested);
+
+  const stfuzz::utils::ErrorCode result = ShowWindow(window);
+  if (!stfuzz::utils::IsOk(result)) {
+    delete window;
+  }
+  return result;
+}
+
 stfuzz::utils::ErrorCode WindowController::OpenMainWindow() {
   if (main_window_ == nullptr) {
     return stfuzz::utils::ErrorCode::kNotInitialized;
@@ -64,6 +100,26 @@ stfuzz::utils::ErrorCode WindowController::OpenMainWindow() {
   main_window_->raise();
   main_window_->activateWindow();
   return stfuzz::utils::ErrorCode::kOk;
+}
+
+void WindowController::OnOpenRunRequested(const QString& folder) {
+  if (IsValidRunFolder(folder)) {
+    static_cast<void>(OpenMainWindow());
+    return;
+  }
+
+  auto* start = qobject_cast<start_window::StartWindow*>(current_window_);
+  if (start != nullptr) {
+    start->ShowInvalidRun();
+    return;
+  }
+  QMessageBox::warning(main_window_, Text("Open run"),
+                       Text("This folder is not a valid run. Choose a folder "
+                            "that contains config.json and results.db."));
+}
+
+void WindowController::OnOpenMainWindowRequested() {
+  static_cast<void>(OpenMainWindow());
 }
 
 }  // namespace stfuzz::gui::window_controller
