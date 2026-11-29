@@ -159,6 +159,13 @@ RunNameAndPathWindow::RunNameAndPathWindow(QWidget* parent)
           &RunNameAndPathWindow::OpenMainWindowRequested);
 }
 
+void RunNameAndPathWindow::SetRun(const QString& run_name,
+                                  const QString& folder) {
+  folder_edit_->setText(folder);
+  run_name_edit_->setText(run_name);
+  UpdatePathPreview();
+}
+
 QString RunNameAndPathWindow::RunNameError() const {
   return ValidateRunName(run_name_edit_->text().trimmed());
 }

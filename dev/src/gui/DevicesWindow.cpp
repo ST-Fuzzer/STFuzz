@@ -25,7 +25,6 @@
 #include <QtWidgets/qlabel.h>
 #include <QtWidgets/qplaintextedit.h>
 #include <QtWidgets/qpushbutton.h>
-#include <QtWidgets/qsizepolicy.h>
 #include <QtWidgets/qtablewidget.h>
 #include <QtWidgets/qwidget.h>
 
@@ -116,12 +115,6 @@ QLabel* MakeLabel(const char* text, const char* object_name) {
 QString Dash() { return Text("\u2014"); }
 
 bool RoleHasType(int role) { return role != kSnifferRow; }
-
-void KeepSizeWhenHidden(QWidget* widget) {
-  QSizePolicy policy = widget->sizePolicy();
-  policy.setRetainSizeWhenHidden(true);
-  widget->setSizePolicy(policy);
-}
 
 class ArrowComboBox : public QComboBox {
  public:
@@ -258,8 +251,6 @@ DevicesWindow::DevicesWindow(QWidget* parent)
   role_combo_->addItems(Texts({"Injector", "DUT", "Sniffer"}));
   type_combo_->addItems(Texts({"BLE", "ZigBee"}));
   type_combo_->setPlaceholderText(Text("Select type"));
-  KeepSizeWhenHidden(type_label_);
-  KeepSizeWhenHidden(type_combo_);
   type_combo_->setCurrentIndex(-1);
   port_combo_->setPlaceholderText(Text("Select a port"));
   port_combo_->setCurrentIndex(-1);

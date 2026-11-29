@@ -22,6 +22,8 @@ class FramedDialog : public QDialog {
   FramedDialog(const QString& title, const QString& style_sheet,
                QWidget* parent = nullptr);
 
+  void SetViewOnly(bool view_only);
+
  signals:
   void CloseRequested();
 
@@ -37,6 +39,7 @@ class FramedDialog : public QDialog {
 
   QFrame* title_bar_;
   QPushButton* close_button_;
+  QWidget* body_ = nullptr;
   QVBoxLayout* body_layout_ = nullptr;
   QPointer<QWidget> dim_overlay_;
 };

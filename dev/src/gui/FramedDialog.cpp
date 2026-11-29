@@ -74,9 +74,9 @@ FramedDialog::FramedDialog(const QString& title, const QString& style_sheet,
   title_layout->addWidget(title_text, 1);
   title_layout->addWidget(close_button_);
 
-  auto* body = new QWidget;
-  body->setObjectName(Text("dialog_body"));
-  body_layout_ = new QVBoxLayout(body);
+  body_ = new QWidget;
+  body_->setObjectName(Text("dialog_body"));
+  body_layout_ = new QVBoxLayout(body_);
   body_layout_->setContentsMargins(kBodyMargin, kBodyTopMargin, kBodyMargin,
                                    kBodyMargin);
 
@@ -84,10 +84,14 @@ FramedDialog::FramedDialog(const QString& title, const QString& style_sheet,
   root->setContentsMargins(1, 1, 1, 1);
   root->setSpacing(0);
   root->addWidget(title_bar_);
-  root->addWidget(body, 1);
+  root->addWidget(body_, 1);
 
   connect(close_button_, &QPushButton::clicked, this,
           &FramedDialog::CloseRequested);
+}
+
+void FramedDialog::SetViewOnly(bool view_only) {
+  body_->setEnabled(!view_only);
 }
 
 void FramedDialog::showEvent(QShowEvent* event) {

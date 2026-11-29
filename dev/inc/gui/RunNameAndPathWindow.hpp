@@ -19,6 +19,8 @@ class RunNameAndPathWindow : public framed_dialog::FramedDialog {
  public:
   explicit RunNameAndPathWindow(QWidget* parent = nullptr);
 
+  void SetRun(const QString& run_name, const QString& folder);
+
  signals:
   void ContinueRequested(const QString& run_name, const QString& folder);
   void OpenMainWindowRequested();

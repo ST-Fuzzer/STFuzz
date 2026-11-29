@@ -5,8 +5,12 @@ add_library(stfuzz_gui STATIC
   WindowController.cpp
   RunNameAndPathWindow.cpp
   DevicesWindow.cpp
+  PacketsConfigWindow.cpp
+  PreviewRunWindow.cpp
   ${STFUZZ_INC}/gui/RunNameAndPathWindow.hpp
   ${STFUZZ_INC}/gui/DevicesWindow.hpp
+  ${STFUZZ_INC}/gui/PacketsConfigWindow.hpp
+  ${STFUZZ_INC}/gui/PreviewRunWindow.hpp
   ${STFUZZ_INC}/gui/FramedDialog.hpp
   ${STFUZZ_INC}/gui/MainWindow.hpp
   ${STFUZZ_INC}/gui/StartWindow.hpp
