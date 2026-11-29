@@ -303,7 +303,7 @@ void FillStatusBar(QStatusBar* bar) {
 }  // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-  setWindowTitle(Text("ST.fuzz"));
+  setWindowTitle(Text("ST Fuzz"));
   setStyleSheet(Text(kStyleSheet));
 
   auto* central = new QWidget;
