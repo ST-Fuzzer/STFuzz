@@ -3,35 +3,27 @@
 #include <algorithm>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
+
+#include "core/adaptor/AdaptorSubscriber.hpp"
+#include "core/device_manager/SerialLinkInterface.hpp"
+#include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
 namespace core {
 namespace adaptor {
 
-Controller::Controller(const IAdaptorConfig& config, ISerialLink& link,
-                       stfuzz::utils::SerDes& serdes)
-    : config_(config.Entries()), link_(link), serdes_(serdes) {}
+Controller::Controller(device_manager::ISerialLink& link) : link_(link) {}
 
 stfuzz::utils::ErrorCode Controller::Send(const AdaptorMessage& message) {
-  if (const auto* text = std::get_if<std::string>(&message.data)) {
-    return link_.Write(*text);
-  }
-
-  const auto* payload = std::get_if<ConfigMap>(&message.data);
-  if (payload == nullptr) {
+  const auto* text = std::get_if<std::string>(&message.data);
+  if (text == nullptr) {
     return stfuzz::utils::ErrorCode::kInvalidArgument;
   }
 
-  std::string frame;
-  const stfuzz::utils::ErrorCode result =
-      serdes_.Serialize(frame, config_, *payload);
-  if (result != stfuzz::utils::ErrorCode::kOk) {
-    return result;
-  }
-
-  return link_.Write(frame);
+  return link_.Write(*text);
 }
 
 stfuzz::utils::ErrorCode Controller::Subscribe(
@@ -40,7 +32,7 @@ stfuzz::utils::ErrorCode Controller::Subscribe(
     return stfuzz::utils::ErrorCode::kInvalidArgument;
   }
 
-  std::lock_guard<std::mutex> lock(subscribers_mutex_);
+  std::scoped_lock<std::mutex> lock(subscribers_mutex_);
 
   if (std::find(subscribers_.begin(), subscribers_.end(), subscriber) !=
       subscribers_.end()) {
@@ -52,29 +44,24 @@ stfuzz::utils::ErrorCode Controller::Subscribe(
 }
 
 void Controller::Unsubscribe(IAdaptorSubscriber* subscriber) {
-  std::lock_guard<std::mutex> lock(subscribers_mutex_);
+  std::scoped_lock<std::mutex> lock(subscribers_mutex_);
 
   subscribers_.erase(
       std::remove(subscribers_.begin(), subscribers_.end(), subscriber),
       subscribers_.end());
 }
 
-stfuzz::utils::ErrorCode Controller::OnFrameReceived(std::string_view frame) {
+void Controller::OnFrameReceived(std::string_view frame) {
   AdaptorMessage message;
-  message.code = serdes_.Deserialize(message.data, config_, frame);
-
-  if (message.code != stfuzz::utils::ErrorCode::kOk) {
-    message.data = std::string{};
-  }
+  message.data = std::string(frame);
 
   Update(message);
-  return message.code;
 }
 
 void Controller::Update(const AdaptorMessage& message) {
   std::vector<IAdaptorSubscriber*> snapshot;
   {
-    std::lock_guard<std::mutex> lock(subscribers_mutex_);
+    std::scoped_lock<std::mutex> lock(subscribers_mutex_);
     snapshot = subscribers_;
   }
 
