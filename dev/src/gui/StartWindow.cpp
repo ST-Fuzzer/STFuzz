@@ -45,7 +45,7 @@ QLabel* MakeLabel(const char* text, const char* object_name) {
 }  // namespace
 
 StartWindow::StartWindow(QWidget* parent)
-    : FramedDialog(Text("ST.Fuzz"), Text(kStyleSheet), parent),
+    : FramedDialog(Text("ST Fuzz"), Text(kStyleSheet), parent),
       new_run_button_(new QPushButton(Text("New run"))),
       open_run_button_(new QPushButton(Text("Open run"))),
       error_label_(MakeLabel(kInvalidRunText, "error_label")) {
@@ -69,7 +69,7 @@ StartWindow::StartWindow(QWidget* parent)
   buttons->addWidget(MakeLabel("Open a saved run folder", "caption"), 1, 1);
 
   QVBoxLayout* layout = BodyLayout();
-  layout->addWidget(MakeLabel("ST.Fuzz", "app_name"));
+  layout->addWidget(MakeLabel("ST Fuzz", "app_name"));
   layout->addWidget(MakeLabel("Wireless fuzzing control", "app_subtitle"));
   layout->addSpacing(kTitleToQuestionGap);
   layout->addWidget(MakeLabel("How do you want to begin?", "question"));
