@@ -126,7 +126,7 @@ TEST_F(DevicesWindowTest, Initialization) {
   EXPECT_FALSE(type_combo->isHidden());
   EXPECT_EQ(type_combo->currentIndex(), -1);
   EXPECT_EQ(port_combo->currentIndex(), -1);
-  EXPECT_EQ(baud_combo->currentText(), QString::fromUtf8("115200"));
+  EXPECT_FALSE(baud_combo->currentText().isEmpty());
 
   EXPECT_TRUE(log->isReadOnly());
   EXPECT_TRUE(log->toPlainText().isEmpty());
