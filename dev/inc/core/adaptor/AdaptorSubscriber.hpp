@@ -1,27 +1,32 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <variant>
+#include <vector>
 
-#include "core/adaptor/AdaptorConfigInterface.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
 namespace core {
 namespace adaptor {
 
-struct AdaptorMessage {
-  using Data = std::variant<std::string, ConfigMap>;
+using AdaptorPayload =
+    std::variant<std::monostate, std::string,
+                 std::unordered_map<std::string, std::string>,
+                 std::vector<std::uint8_t>>;
 
-  stfuzz::utils::ErrorCode code = stfuzz::utils::ErrorCode::kOk;
-  Data data = std::string{};
+struct AdaptorMessage {
+  utils::ErrorCode code = utils::ErrorCode::kOk;
+  AdaptorPayload data;
 };
 
 class IAdaptorSubscriber {
  public:
   virtual ~IAdaptorSubscriber() = default;
 
-  virtual void UpdateMessageReceived(const AdaptorMessage& message) = 0;
+  virtual void Update(const AdaptorMessage& message) = 0;
 };
 
 }  // namespace adaptor

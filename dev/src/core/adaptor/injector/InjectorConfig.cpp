@@ -1,7 +1,6 @@
 #include "core/adaptor/injector/InjectorConfig.hpp"
 
 #include <string>
-#include <unordered_map>
 
 #include "core/adaptor/AdaptorConfigInterface.hpp"
 #include "core/adaptor/injector/data/stm32wb55/Common.hpp"
@@ -11,28 +10,18 @@
 namespace stfuzz {
 namespace core {
 namespace adaptor {
-
-namespace {
-
-template <typename Table>
-void AddAll(ConfigMap& map, const Table& table) {
-  for (const auto& entry : table) {
-    map.emplace(std::string(entry.key), std::string(entry.value));
-  }
-}
-
-}  // namespace
+namespace injector {
 
 InjectorConfig::InjectorConfig(Device device, Protocol protocol) {
-  switch (device) {
-    case Device::kStm32wb55:
-      AddAll(config_, data::stm32wb55::common::kEntries);
-      switch (protocol) {
-        case Protocol::kIeee802154:
-          AddAll(config_, data::stm32wb55::ieee802154::kEntries);
-          break;
+  if (device == Device::kStm32wb55) {
+    for (const auto& entry : data::stm32wb55::common::kEntries) {
+      entries_.emplace(entry.key, entry.value);
+    }
+    if (protocol == Protocol::kIeee802154) {
+      for (const auto& entry : data::stm32wb55::ieee802154::kEntries) {
+        entries_.emplace(entry.key, entry.value);
       }
-      break;
+    }
   }
 }
 
@@ -41,24 +30,27 @@ stfuzz::utils::ErrorCode InjectorConfig::SetParameter(
   if (key.empty()) {
     return stfuzz::utils::ErrorCode::kInvalidArgument;
   }
-  config_[key] = value;
+  entries_[key] = value;
   return stfuzz::utils::ErrorCode::kOk;
 }
 
 bool InjectorConfig::HasKey(const std::string& key) const {
-  return config_.find(key) != config_.end();
+  return entries_.find(key) != entries_.end();
 }
 
 stfuzz::utils::ErrorCode InjectorConfig::GetValue(
     std::string& value, const std::string& key) const {
-  const auto it = config_.find(key);
-  if (it == config_.end()) {
-    return stfuzz::utils::ErrorCode::kConfigKeyNotFound;
+  const auto it = entries_.find(key);
+  if (it == entries_.end()) {
+    return stfuzz::utils::ErrorCode::kKeyNotFound;
   }
   value = it->second;
   return stfuzz::utils::ErrorCode::kOk;
 }
 
+const ConfigMap& InjectorConfig::Entries() const { return entries_; }
+
+}  // namespace injector
 }  // namespace adaptor
 }  // namespace core
 }  // namespace stfuzz

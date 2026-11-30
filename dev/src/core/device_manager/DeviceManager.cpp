@@ -11,11 +11,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
 #include "core/device_manager/DeviceSubscriber.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
+#include "utils/SerDes.hpp"
 
 namespace stfuzz {
 namespace core {
@@ -23,19 +26,71 @@ namespace device_manager {
 
 namespace {
 
-// TODO(abdelrhman): Read the vendor id from the config.
-constexpr std::uint16_t kDefaultVendorId = 0x0483;
-
-// TODO(abdelrhman): Read the baud rate from the config.
-constexpr std::uint32_t kDefaultBaudRate = 921600;
-
-constexpr DWORD kReadIntervalTimeoutMs = 50;
 constexpr DWORD kReadTotalTimeoutMs = 1000;
 constexpr DWORD kWriteTimeoutMs = 1000;
 constexpr DWORD kDriverBufferSize = 4096;
 constexpr std::size_t kReadChunkSize = 1024;
 
-utils::ErrorCode ParseVendorId(std::uint16_t* vendor_id,
+utils::ErrorCode ResolveBaudRate(const DeviceManager::ConfigMap& config,
+                                 uint32_t* baud_rate) {
+  if (baud_rate == nullptr) {
+    return utils::ErrorCode::kInvalidArgument;
+  }
+
+  std::string baud_str;
+  const utils::ErrorCode status =
+      utils::SerDes::Serialize(baud_str, config, "baud_rate");
+  if (!utils::IsOk(status)) {
+    return status;
+  }
+
+  uint32_t parsed = 0;
+  const char* last = baud_str.data() + baud_str.size();
+  const auto res = std::from_chars(baud_str.data(), last, parsed, 10);
+  if (res.ec != std::errc() || res.ptr != last || parsed == 0) {
+    return utils::ErrorCode::kInvalidBaudRate;
+  }
+
+  *baud_rate = parsed;
+  return utils::ErrorCode::kOk;
+}
+
+utils::ErrorCode ResolveVendorId(const DeviceManager::ConfigMap& config,
+                                 uint16_t* vendor_id) {
+  if (vendor_id == nullptr) {
+    return utils::ErrorCode::kInvalidArgument;
+  }
+
+  std::string vendor_str;
+  const utils::ErrorCode status =
+      utils::SerDes::Serialize(vendor_str, config, "vendor_id");
+  if (!utils::IsOk(status)) {
+    return status;
+  }
+
+  std::string_view view = vendor_str;
+  if (view.rfind("0x", 0) == 0 || view.rfind("0X", 0) == 0) {
+    view.remove_prefix(2);
+  }
+  if (view.empty()) {
+    return utils::ErrorCode::kInvalidArgument;
+  }
+
+  const std::string hex_str(view);
+  const char* const hex_begin = hex_str.data();
+  const char* const hex_end = hex_begin + hex_str.size();
+  uint32_t raw_value = 0;
+  const auto res = std::from_chars(hex_begin, hex_end, raw_value, 16);
+  if (res.ec != std::errc() || res.ptr != hex_end || raw_value == 0 ||
+      raw_value > 0xFFFFU) {
+    return utils::ErrorCode::kInvalidArgument;
+  }
+
+  *vendor_id = static_cast<uint16_t>(raw_value);
+  return utils::ErrorCode::kOk;
+}
+
+utils::ErrorCode ParseVendorId(uint16_t* vendor_id,
                                const std::string& hardware_id) {
   const std::size_t position = hardware_id.find("VID_");
   if (vendor_id == nullptr || position == std::string::npos ||
@@ -44,9 +99,10 @@ utils::ErrorCode ParseVendorId(std::uint16_t* vendor_id,
   }
 
   const std::string digits = hardware_id.substr(position + 4, 4);
-  const char* last = digits.c_str() + digits.size();
-  const auto result = std::from_chars(digits.c_str(), last, *vendor_id, 16);
-  if (result.ec != std::errc() || result.ptr != last) {
+  const char* const digits_begin = digits.data();
+  const char* const digits_end = digits_begin + digits.size();
+  const auto result = std::from_chars(digits_begin, digits_end, *vendor_id, 16);
+  if (result.ec != std::errc() || result.ptr != digits_end) {
     return utils::ErrorCode::kInvalidArgument;
   }
   return utils::ErrorCode::kOk;
@@ -84,7 +140,8 @@ std::string GetPortName(HDEVINFO device_info, SP_DEVINFO_DATA* device_data) {
   return {name.data()};
 }
 
-utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices) {
+utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices,
+                                 uint16_t expected_vendor_id) {
   GUID ports_guid{};
   DWORD guid_count = 0;
   if (SetupDiClassGuidsFromNameA("Ports", &ports_guid, 1, &guid_count) == 0 ||
@@ -114,11 +171,11 @@ utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices) {
       device.device_name = device.port_name;
     }
 
-    std::uint16_t vendor_id = 0;
+    uint16_t vendor_id = 0;
     const std::string hardware_id =
         GetDeviceProperty(device_info, &device_data, SPDRP_HARDWAREID);
     device.supported = utils::IsOk(ParseVendorId(&vendor_id, hardware_id)) &&
-                       vendor_id == kDefaultVendorId;
+                       vendor_id == expected_vendor_id;
     device.connection_state = ConnectionState::kConnected;
     devices->push_back(device);
   }
@@ -127,7 +184,7 @@ utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices) {
   return utils::ErrorCode::kOk;
 }
 
-utils::ErrorCode ConfigurePort(HANDLE handle, std::uint32_t baud_rate) {
+utils::ErrorCode ConfigurePort(HANDLE handle, uint32_t baud_rate) {
   DCB dcb{};
   dcb.DCBlength = sizeof(dcb);
   if (GetCommState(handle, &dcb) == 0) {
@@ -150,8 +207,8 @@ utils::ErrorCode ConfigurePort(HANDLE handle, std::uint32_t baud_rate) {
   }
 
   COMMTIMEOUTS timeouts{};
-  timeouts.ReadIntervalTimeout = kReadIntervalTimeoutMs;
-  timeouts.ReadTotalTimeoutMultiplier = 0;
+  timeouts.ReadIntervalTimeout = MAXDWORD;
+  timeouts.ReadTotalTimeoutMultiplier = MAXDWORD;
   timeouts.ReadTotalTimeoutConstant = kReadTotalTimeoutMs;
   timeouts.WriteTotalTimeoutMultiplier = 0;
   timeouts.WriteTotalTimeoutConstant = kWriteTimeoutMs;
@@ -202,9 +259,16 @@ utils::ErrorCode DeviceManager::FindOpenPort(DeviceRole role,
   return utils::ErrorCode::kOk;
 }
 
-utils::ErrorCode DeviceManager::ScanPorts() {
+utils::ErrorCode DeviceManager::ScanPorts(const ConfigMap& config) {
+  uint16_t expected_vendor_id = 0;
+  const utils::ErrorCode vendor_status =
+      ResolveVendorId(config, &expected_vendor_id);
+  if (!utils::IsOk(vendor_status)) {
+    return vendor_status;
+  }
+
   std::vector<DeviceState> found;
-  const utils::ErrorCode result = ListSerialPorts(&found);
+  const utils::ErrorCode result = ListSerialPorts(&found, expected_vendor_id);
   if (!utils::IsOk(result)) {
     return result;
   }
@@ -311,14 +375,27 @@ utils::ErrorCode DeviceManager::SetRole(const std::string& port_name,
 }
 
 utils::ErrorCode DeviceManager::SetBaudRate(const std::string& port_name,
-                                            std::uint32_t rate) {
-  if (rate == 0) {
-    return utils::ErrorCode::kInvalidBaudRate;
-  }
+                                            const ConfigMap& config) {
   const auto target = devices_.find(port_name);
   if (target == devices_.end()) {
     return utils::ErrorCode::kPortNotFound;
   }
+
+  uint32_t rate = 0;
+  const utils::ErrorCode status = ResolveBaudRate(config, &rate);
+  if (!utils::IsOk(status)) {
+    return status;
+  }
+
+  const auto open_it = open_ports_.find(port_name);
+  if (open_it != open_ports_.end()) {
+    const utils::ErrorCode cfg_result =
+        ConfigurePort(static_cast<HANDLE>(open_it->second), rate);
+    if (!utils::IsOk(cfg_result)) {
+      return cfg_result;
+    }
+  }
+
   if (target->second.baud_rate != rate) {
     target->second.baud_rate = rate;
     NotifySubscribers(DeviceEvent::kUpdated, target->second);
@@ -339,12 +416,20 @@ utils::ErrorCode DeviceManager::SetHealth(const std::string& port_name,
   return utils::ErrorCode::kOk;
 }
 
-utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name) {
-  if (devices_.find(port_name) == devices_.end()) {
+utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name,
+                                         const ConfigMap& config) {
+  const auto target = devices_.find(port_name);
+  if (target == devices_.end()) {
     return utils::ErrorCode::kPortNotFound;
   }
   if (open_ports_.find(port_name) != open_ports_.end()) {
     return utils::ErrorCode::kOk;
+  }
+
+  uint32_t rate = 0;
+  const utils::ErrorCode status = ResolveBaudRate(config, &rate);
+  if (!utils::IsOk(status)) {
+    return status;
   }
 
   const std::string path = R"(\\.\)" + port_name;
@@ -354,14 +439,16 @@ utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name) {
     return utils::ErrorCode::kPortOpenFailed;
   }
 
-  const utils::ErrorCode result = ConfigurePort(handle, kDefaultBaudRate);
+  const utils::ErrorCode result = ConfigurePort(handle, rate);
   if (!utils::IsOk(result)) {
     CloseHandle(handle);
     return result;
   }
 
   open_ports_[port_name] = handle;
-  return SetBaudRate(port_name, kDefaultBaudRate);
+  target->second.baud_rate = rate;
+  NotifySubscribers(DeviceEvent::kUpdated, target->second);
+  return utils::ErrorCode::kOk;
 }
 
 utils::ErrorCode DeviceManager::ClosePort(const std::string& port_name) {
