@@ -8,6 +8,8 @@
 #include <QtWidgets/qradiobutton.h>
 #include <gtest/gtest.h>
 
+#include <array>
+
 #include "gui/PacketsConfigWindow.hpp"
 
 namespace stfuzz::gui::packets_config_window {
@@ -19,19 +21,21 @@ constexpr const char* kValidPacket2 = "TxStart 0x0F 0x00 0x00 0x01 0x41 #5";
 
 class PacketsConfigWindowTest : public ::testing::Test {
  protected:
-  QPlainTextEdit* PacketsEdit() { return window_.findChild<QPlainTextEdit*>(); }
+  [[nodiscard]] QPlainTextEdit* PacketsEdit() const {
+    return window_.findChild<QPlainTextEdit*>();
+  }
 
-  QLabel* CountLabel() {
+  [[nodiscard]] QLabel* CountLabel() const {
     const QList<QLabel*> labels =
         window_.findChildren<QLabel*>(QString::fromUtf8("field_label"));
     return labels.size() >= 2 ? labels.at(1) : nullptr;
   }
 
-  QLabel* ErrorLabel() {
+  [[nodiscard]] QLabel* ErrorLabel() const {
     return window_.findChild<QLabel*>(QString::fromUtf8("error_label"));
   }
 
-  QPushButton* FindButtonByText(const QString& text) {
+  [[nodiscard]] QPushButton* FindButtonByText(const QString& text) const {
     for (auto* btn : window_.findChildren<QPushButton*>()) {
       if (btn->text() == text) {
         return btn;
@@ -164,7 +168,7 @@ TEST_F(PacketsConfigWindowTest, PacketFormatErrorsBlockDoneAndShowMessage) {
     const char* expected_error;
   };
 
-  const Case cases[] = {
+  const std::array<Case, 11> cases = {{
       {"TxStart 0x0F 0x00 0x00 0x01 0x41",
        "Packet 1 needs #<count> at the end."},
       {"TxStart 0x0F 0x00 0x00 0x01 0x41 #10 #20",
@@ -187,7 +191,7 @@ TEST_F(PacketsConfigWindowTest, PacketFormatErrorsBlockDoneAndShowMessage) {
        "Packet 1 needs a whole number after #."},
       {"TxStart 0x0F 0x00 0x00 0x01 0x41 #0",
        "Packet 1 needs a count of at least 1 after #."},
-  };
+  }};
 
   for (const auto& test_case : cases) {
     edit->setPlainText(QString::fromUtf8(test_case.input));

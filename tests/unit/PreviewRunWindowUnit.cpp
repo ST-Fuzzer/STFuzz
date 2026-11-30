@@ -17,31 +17,31 @@ class PreviewRunWindowTest : public ::testing::Test {
  protected:
   void SetUp() override { qRegisterMetaType<Section>("Section"); }
 
-  QList<QFrame*> Cards() const {
+  [[nodiscard]] QList<QFrame*> Cards() const {
     return window_.findChildren<QFrame*>(QString::fromUtf8("card"));
   }
 
-  QList<QPushButton*> EditButtons() const {
+  [[nodiscard]] QList<QPushButton*> EditButtons() const {
     return window_.findChildren<QPushButton*>(QString::fromUtf8("edit_button"));
   }
 
-  QLabel* HintLabel() const {
+  [[nodiscard]] QLabel* HintLabel() const {
     return window_.findChild<QLabel*>(QString::fromUtf8("hint_label"));
   }
 
-  QList<QLabel*> DotLabels() const {
+  [[nodiscard]] QList<QLabel*> DotLabels() const {
     return window_.findChildren<QLabel*>(QString::fromUtf8("dot"));
   }
 
-  QList<QLabel*> HealthLabels() const {
+  [[nodiscard]] QList<QLabel*> HealthLabels() const {
     return window_.findChildren<QLabel*>(QString::fromUtf8("health_value"));
   }
 
-  QList<QLabel*> DetailLabels() const {
+  [[nodiscard]] QList<QLabel*> DetailLabels() const {
     return window_.findChildren<QLabel*>(QString::fromUtf8("detail_label"));
   }
 
-  QPushButton* FindButtonByText(const QString& text) const {
+  [[nodiscard]] QPushButton* FindButtonByText(const QString& text) const {
     for (QPushButton* button : window_.findChildren<QPushButton*>()) {
       if (button->text() == text) {
         return button;
@@ -66,9 +66,6 @@ TEST_F(PreviewRunWindowTest, Initialization) {
   ASSERT_NE(hint_label, nullptr);
   ASSERT_NE(continue_btn, nullptr);
   ASSERT_NE(start_btn, nullptr);
-
-  // TODO(Nader) : Add Edit buttons Asserations when Protocol and Layer and
-  // Network Settings are implemented.
 
   EXPECT_TRUE(continue_btn->isEnabled());
   EXPECT_FALSE(start_btn->isEnabled());
@@ -188,8 +185,8 @@ TEST_F(PreviewRunWindowTest, SignalsEmission) {
 }  // namespace
 }  // namespace stfuzz::gui::preview_run_window
 
-// TODO: Add unit tests once remaining PreviewRunWindow setters/updates are
-// implemented:
+// TODO(Nader): Add unit tests once remaining PreviewRunWindow setters/updates
+// are implemented:
 // - Protocol and layer card values.
 // - Network settings card values (addresses, PAN ID, channel).
 // - Generation method/packet count and Run state/progress bar updates.

@@ -16,31 +16,31 @@ namespace {
 
 class MainWindowTest : public ::testing::Test {
  protected:
-  QPushButton* NewRunButton() const {
+  [[nodiscard]] QPushButton* NewRunButton() const {
     return window_.findChild<QPushButton*>(QString::fromUtf8("new_run"));
   }
 
-  QPushButton* OpenRunButton() const {
+  [[nodiscard]] QPushButton* OpenRunButton() const {
     return window_.findChild<QPushButton*>(QString::fromUtf8("open_run"));
   }
 
-  QPushButton* ExitRunButton() const {
+  [[nodiscard]] QPushButton* ExitRunButton() const {
     return window_.findChild<QPushButton*>(QString::fromUtf8("exit_run"));
   }
 
-  QList<QPushButton*> StepButtons() const {
+  [[nodiscard]] QList<QPushButton*> StepButtons() const {
     return window_.findChildren<QPushButton*>(QString::fromUtf8("step"));
   }
 
-  QLabel* StateBadge() const {
+  [[nodiscard]] QLabel* StateBadge() const {
     return window_.findChild<QLabel*>(QString::fromUtf8("state_badge"));
   }
 
-  QLabel* StatusMessage() const {
+  [[nodiscard]] QLabel* StatusMessage() const {
     return window_.findChild<QLabel*>(QString::fromUtf8("status_message"));
   }
 
-  QLabel* StatusBarState() const {
+  [[nodiscard]] QLabel* StatusBarState() const {
     return window_.findChild<QLabel*>(QString::fromUtf8("status_state"));
   }
 
@@ -190,7 +190,8 @@ TEST_F(MainWindowTest, ExitRun) {
 }  // namespace
 }  // namespace stfuzz::gui::main_window
 
-// TODO: Add unit tests once remaining MainWindow features are implemented:
+// TODO(Nader): Add unit tests once remaining MainWindow features are
+// implemented:
 // - Protocol/layer (step 3) and network settings (step 4) signals.
 // - Execution toolbar buttons (Start, Pause, Resume, Stop, Save run).
 // - Devices & health tree, Results summary, Run info, Progress bar, and

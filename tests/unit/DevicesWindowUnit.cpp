@@ -19,53 +19,53 @@ class DevicesWindowTest : public ::testing::Test {
  protected:
   void SetUp() override { qRegisterMetaType<DeviceRole>("DeviceRole"); }
 
-  QLabel* StatusLabel() const {
+  [[nodiscard]] QLabel* StatusLabel() const {
     return window_.findChild<QLabel*>(QString::fromUtf8("status_label"));
   }
 
-  QLabel* RequiredLabel() const {
+  [[nodiscard]] QLabel* RequiredLabel() const {
     return window_.findChild<QLabel*>(QString::fromUtf8("required_label"));
   }
 
-  QLabel* HintLabel() const {
+  [[nodiscard]] QLabel* HintLabel() const {
     return window_.findChild<QLabel*>(QString::fromUtf8("hint_label"));
   }
 
-  QLabel* TypeLabel() const {
+  [[nodiscard]] QLabel* TypeLabel() const {
     const QList<QLabel*> labels =
         window_.findChildren<QLabel*>(QString::fromUtf8("field_label"));
     return labels.size() > 1 ? labels.at(1) : nullptr;
   }
 
-  QTableWidget* DevicesTable() const {
+  [[nodiscard]] QTableWidget* DevicesTable() const {
     return window_.findChild<QTableWidget*>();
   }
 
-  QComboBox* RoleCombo() const {
+  [[nodiscard]] QComboBox* RoleCombo() const {
     const QList<QComboBox*> combos = window_.findChildren<QComboBox*>();
-    return combos.size() > 0 ? combos.at(0) : nullptr;
+    return !combos.isEmpty() ? combos.at(0) : nullptr;
   }
 
-  QComboBox* TypeCombo() const {
+  [[nodiscard]] QComboBox* TypeCombo() const {
     const QList<QComboBox*> combos = window_.findChildren<QComboBox*>();
     return combos.size() > 1 ? combos.at(1) : nullptr;
   }
 
-  QComboBox* PortCombo() const {
+  [[nodiscard]] QComboBox* PortCombo() const {
     const QList<QComboBox*> combos = window_.findChildren<QComboBox*>();
     return combos.size() > 2 ? combos.at(2) : nullptr;
   }
 
-  QComboBox* BaudCombo() const {
+  [[nodiscard]] QComboBox* BaudCombo() const {
     const QList<QComboBox*> combos = window_.findChildren<QComboBox*>();
     return combos.size() > 3 ? combos.at(3) : nullptr;
   }
 
-  QPlainTextEdit* ConnectionLog() const {
+  [[nodiscard]] QPlainTextEdit* ConnectionLog() const {
     return window_.findChild<QPlainTextEdit*>();
   }
 
-  QPushButton* FindButtonByText(const QString& text) const {
+  [[nodiscard]] QPushButton* FindButtonByText(const QString& text) const {
     for (QPushButton* button : window_.findChildren<QPushButton*>()) {
       if (button->text() == text) {
         return button;

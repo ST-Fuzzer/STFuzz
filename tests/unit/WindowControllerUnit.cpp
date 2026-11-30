@@ -357,8 +357,8 @@ TEST_F(WindowControllerTest, ReContinuingDevicesKeepsPacketsStepDone) {
 }  // namespace
 }  // namespace stfuzz::gui::window_controller
 
-// TODO: Add remaining integration tests once future WindowController flows are
-// implemented:
+// TODO(Nader): Add remaining integration tests once future WindowController
+// flows are implemented:
 // - OpenRun flow and all its associated state transitions.
 // - Edit -> Devices flow from PreviewRunWindow with mocked Injector and DUT
 // connections.

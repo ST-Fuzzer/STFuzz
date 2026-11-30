@@ -9,24 +9,22 @@
 
 #include "gui/RunNameAndPathWindow.hpp"
 
-using stfuzz::gui::run_name_and_path_window::RunNameAndPathWindow;
-
 namespace stfuzz::gui::run_name_and_path_window {
 namespace {
 
 class RunNameAndPathWindowTest : public ::testing::Test {
  protected:
-  QLineEdit* RunNameEdit() {
+  [[nodiscard]] QLineEdit* RunNameEdit() const {
     const auto edits = window_.findChildren<QLineEdit*>();
-    return edits.size() >= 1 ? edits.at(0) : nullptr;
+    return !edits.isEmpty() ? edits.at(0) : nullptr;
   }
 
-  QLineEdit* FolderEdit() {
+  [[nodiscard]] QLineEdit* FolderEdit() const {
     const auto edits = window_.findChildren<QLineEdit*>();
     return edits.size() >= 2 ? edits.at(1) : nullptr;
   }
 
-  QPushButton* FindButtonByText(const QString& text) {
+  [[nodiscard]] QPushButton* FindButtonByText(const QString& text) const {
     for (auto* btn : window_.findChildren<QPushButton*>()) {
       if (btn->text() == text) {
         return btn;
@@ -304,5 +302,5 @@ TEST_F(RunNameAndPathWindowTest, ReservedWindowsDeviceNamesBlockContinue) {
 }  // namespace
 }  // namespace stfuzz::gui::run_name_and_path_window
 
-// TODO: Test Browse button and editable folder path once
+// TODO(Nader): Test Browse button and editable folder path once
 // database/storage is implemented.
