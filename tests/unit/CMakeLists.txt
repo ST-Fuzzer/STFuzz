@@ -8,6 +8,8 @@ add_executable(gui_unit_test WindowControllerUnit.cpp
   StartWindowUnit.cpp
   PacketsConfigWindowUnit.cpp
   DevicesWindowUnit.cpp
+  PreviewRunWindowUnit.cpp
+  MainWindowUnit.cpp
   )
 target_link_libraries(gui_unit_test PRIVATE stfuzz_gui_test_main)
 target_link_libraries(gui_unit_test PRIVATE stfuzz_utils stfuzz_gui)

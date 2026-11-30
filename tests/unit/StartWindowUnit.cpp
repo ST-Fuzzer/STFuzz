@@ -67,4 +67,4 @@ TEST_F(StartWindowTest, CloseRequestedEmitsOpenMainWindowRequested) {
   EXPECT_EQ(spy.count(), 1);
 }
 
-// TODO(Nader): Test OpenRunRequested once SQLite/storage is implemented.
+// TODO: Test OpenRunRequested once SQLite/storage is implemented.

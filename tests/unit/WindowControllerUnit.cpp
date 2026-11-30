@@ -120,9 +120,6 @@ TEST_F(WindowControllerTest, NewRunCompleteFlow) {
 
   EXPECT_EQ(controller_.current_window(), nullptr);
   EXPECT_TRUE(main_window_.isVisible());
-
-  // TODO(Nader) : Test Protocol and Layer and Network config flow once they are
-  // implemented
 }
 
 TEST_F(WindowControllerTest, BackWardNavigation) {
@@ -203,8 +200,6 @@ TEST_F(WindowControllerTest, PreviewWindowEditSections) {
   emit preview->ContinueWithoutStartingRequested();
   EXPECT_EQ(controller_.current_window(), nullptr);
   EXPECT_TRUE(main_window_.isVisible());
-
-  // TODO(Nader) : Test Edit -> Devices and MOCK the Injector and DUt connection
 }
 
 TEST_F(WindowControllerTest, ExitRunRequestedClearsState) {
@@ -356,6 +351,9 @@ TEST_F(WindowControllerTest, ReContinuingDevicesKeepsPacketsStepDone) {
   EXPECT_EQ(packets_status->text(), QString::fromUtf8("Done"));
 }
 
-// TODO(Nader) : OPenRun with all it's tests
-// TODO(Nader) : Test Network config and Protocol and Layer config once they are
-// implemented
+// TODO: Add remaining integration tests once future WindowController flows are
+// implemented:
+// - OpenRun flow and all its associated state transitions.
+// - Edit -> Devices flow from PreviewRunWindow with mocked Injector and DUT
+// connections.
+// - Protocol & Layer and Network configuration flows and state updates.
