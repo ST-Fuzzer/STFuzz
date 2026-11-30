@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QtCore/qpointer.h>
 #include <QtCore/qstring.h>
 #include <QtWidgets/qdialog.h>
 
@@ -41,7 +40,7 @@ class FramedDialog : public QDialog {
   QPushButton* close_button_;
   QWidget* body_ = nullptr;
   QVBoxLayout* body_layout_ = nullptr;
-  QPointer<QWidget> dim_overlay_;
+  QWidget* dim_overlay_ = nullptr;
 };
 
 }  // namespace framed_dialog

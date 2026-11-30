@@ -106,7 +106,7 @@ void FramedDialog::hideEvent(QHideEvent* event) {
 
 void FramedDialog::ShowDim() {
   QWidget* owner = parentWidget();
-  if (owner == nullptr || !dim_overlay_.isNull()) {
+  if (owner == nullptr || dim_overlay_ != nullptr) {
     return;
   }
   auto* overlay = new QWidget(owner);
@@ -119,12 +119,12 @@ void FramedDialog::ShowDim() {
 }
 
 void FramedDialog::HideDim() {
-  if (dim_overlay_.isNull()) {
+  if (dim_overlay_ == nullptr) {
     return;
   }
   dim_overlay_->hide();
   dim_overlay_->deleteLater();
-  dim_overlay_.clear();
+  dim_overlay_ = nullptr;
 }
 
 }  // namespace framed_dialog
