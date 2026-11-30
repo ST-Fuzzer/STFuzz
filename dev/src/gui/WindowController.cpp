@@ -62,7 +62,7 @@ WindowController::WindowController(main_window::MainWindow* main_window,
     show_preview->setContext(Qt::ApplicationShortcut);
     connect(show_preview, &QShortcut::activated, this, [this] {
       run_name_ = Text("Run 1");
-      run_folder_ = Text("C:\\Users\\Engineer\\AppData\\Local\\ST.fuzz\\Runs");
+      run_folder_ = Text(R"(C:\Users\Engineer\AppData\Local\ST.fuzz\Runs)");
       static_cast<void>(OpenPreviewWindow());
     });
     auto* show_connected = new QShortcut(
@@ -70,7 +70,7 @@ WindowController::WindowController(main_window::MainWindow* main_window,
     show_connected->setContext(Qt::ApplicationShortcut);
     connect(show_connected, &QShortcut::activated, this, [this] {
       run_name_ = Text("Run 1");
-      run_folder_ = Text("C:\\Users\\Engineer\\AppData\\Local\\ST.fuzz\\Runs");
+      run_folder_ = Text(R"(C:\Users\Engineer\AppData\Local\ST.fuzz\Runs)");
       static_cast<void>(OpenPreviewWindow());
       auto* preview = qobject_cast<PreviewWin*>(current_window_);
       if (preview == nullptr) {

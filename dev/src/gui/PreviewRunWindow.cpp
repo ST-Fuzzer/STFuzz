@@ -51,8 +51,11 @@ constexpr const char* kDot = "\xE2\x97\x8F";
 constexpr const char* kStateGood = "good";
 constexpr const char* kStateBad = "bad";
 constexpr const char* kStateIdle = "idle";
-constexpr std::array<const char*, 3> kRoleNames = {"Injector", "DUT",
-                                                   "Sniffer"};
+constexpr std::array<const char*, 3> kRoleNames = {
+    "Injector",
+    "DUT",
+    "Sniffer",
+};
 
 constexpr int kWindowWidth = 900;
 constexpr int kCardGap = 12;
@@ -324,12 +327,14 @@ QFrame* PreviewRunWindow::BuildNetworkCard() {
   auto* body = new QWidget;
   QGridLayout* grid = MakeGrid(body, 1);
   grid->setColumnMinimumWidth(0, kLabelColumnWidth);
-  constexpr std::array<const char*, 6> kFields = {"Long source address",
-                                                  "Short source address",
-                                                  "Long destination address",
-                                                  "Short destination address",
-                                                  "PAN ID",
-                                                  "Channel number"};
+  constexpr std::array<const char*, 6> kFields = {
+      "Long source address",
+      "Short source address",
+      "Long destination address",
+      "Short destination address",
+      "PAN ID",
+      "Channel number",
+  };
   for (std::size_t i = 0; i < kFields.size(); ++i) {
     AddField(grid, static_cast<int>(i), kFields[i], Text(kDash));
   }

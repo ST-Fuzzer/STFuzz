@@ -23,6 +23,7 @@
 #include <QtWidgets/qtreewidget.h>
 #include <QtWidgets/qwidget.h>
 
+#include <cstdint>
 #include <initializer_list>
 
 namespace stfuzz {
@@ -71,7 +72,7 @@ constexpr const char* kLockedColor = "#8f9bad";
 
 QString Text(const char* text) { return QString::fromUtf8(text); }
 
-enum class SaveChoice { kSave, kDontSave, kCancel };
+enum class SaveChoice : std::uint8_t { kSave, kDontSave, kCancel };
 
 SaveChoice AskSaveRun(QWidget* parent) {
   QMessageBox box(QMessageBox::Question, Text("Exit run"),
