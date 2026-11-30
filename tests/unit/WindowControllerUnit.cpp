@@ -42,7 +42,7 @@ TEST_F(WindowControllerTest, Initialization) {
 }
 
 TEST_F(WindowControllerTest, OpenWindowAndCloseWindow) {
-  QDialog* dialog_window = new QDialog();
+  auto* dialog_window = new QDialog();
 
   ErrorCode result = controller_.ShowWindow(dialog_window);
   ASSERT_EQ(result, ErrorCode::kOk);
@@ -55,7 +55,7 @@ TEST_F(WindowControllerTest, OpenWindowAndCloseWindow) {
   EXPECT_EQ(controller_.current_window(), nullptr);
 }
 TEST_F(WindowControllerTest, OpenMainWindow) {
-  QDialog* dialog_window = new QDialog();
+  auto* dialog_window = new QDialog();
 
   auto result = controller_.ShowWindow(dialog_window);
   ASSERT_EQ(result, ErrorCode::kOk);
@@ -282,12 +282,12 @@ TEST_F(WindowControllerTest, ShowWindowSameDialogIsNoOp) {
 
 TEST_F(WindowControllerTest, ShowWindowSwitchesFromPreviousToNewDialog) {
   auto* first = new QDialog();
-  auto* second = new QDialog();
 
   ASSERT_EQ(controller_.ShowWindow(first), ErrorCode::kOk);
   EXPECT_EQ(controller_.current_window(), first);
   EXPECT_TRUE(first->isVisible());
 
+  auto* second = new QDialog();
   ASSERT_EQ(controller_.ShowWindow(second), ErrorCode::kOk);
   EXPECT_EQ(controller_.current_window(), second);
   EXPECT_TRUE(second->isVisible());

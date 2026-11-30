@@ -52,7 +52,7 @@ TEST(GuiSmokeTest, AllWindowsInstantiateShowAndClose) {
   preview_win.show();
   EXPECT_TRUE(preview_win.isVisible());
   EXPECT_TRUE(preview_win.close());
-}
+}  // NOLINT(clang-analyzer-cplusplus.NewDelete)
 
 TEST(GuiSmokeTest, ControllerOpensAllDialogsCleanly) {
   MainWindow main_win;
