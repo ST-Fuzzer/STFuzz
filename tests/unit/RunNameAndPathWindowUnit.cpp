@@ -11,6 +11,9 @@
 
 using stfuzz::gui::run_name_and_path_window::RunNameAndPathWindow;
 
+namespace stfuzz::gui::run_name_and_path_window {
+namespace {
+
 class RunNameAndPathWindowTest : public ::testing::Test {
  protected:
   QLineEdit* RunNameEdit() {
@@ -298,5 +301,8 @@ TEST_F(RunNameAndPathWindowTest, ReservedWindowsDeviceNamesBlockContinue) {
   EXPECT_EQ(spy.count(), 1);
 }
 
-// TODO(Nader): Test Browse button and editable folder path once
+}  // namespace
+}  // namespace stfuzz::gui::run_name_and_path_window
+
+// TODO: Test Browse button and editable folder path once
 // database/storage is implemented.

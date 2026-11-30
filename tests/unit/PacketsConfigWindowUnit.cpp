@@ -10,9 +10,7 @@
 
 #include "gui/PacketsConfigWindow.hpp"
 
-namespace stfuzz {
-namespace gui {
-namespace packets_config_window {
+namespace stfuzz::gui::packets_config_window {
 namespace {
 
 constexpr const char* kValidPacket1 =
@@ -232,7 +230,4 @@ TEST_F(PacketsConfigWindowTest, ErrorHighlightAndRecovery) {
 }
 
 }  // namespace
-
-}  // namespace packets_config_window
-}  // namespace gui
-}  // namespace stfuzz
+}  // namespace stfuzz::gui::packets_config_window

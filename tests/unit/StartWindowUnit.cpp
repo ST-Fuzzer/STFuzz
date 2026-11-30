@@ -8,6 +8,9 @@
 
 using stfuzz::gui::start_window::StartWindow;
 
+namespace stfuzz::gui::start_window {
+namespace {
+
 class StartWindowTest : public ::testing::Test {
  protected:
   StartWindow window_;
@@ -66,5 +69,8 @@ TEST_F(StartWindowTest, CloseRequestedEmitsOpenMainWindowRequested) {
 
   EXPECT_EQ(spy.count(), 1);
 }
+
+}  // namespace
+}  // namespace stfuzz::gui::start_window
 
 // TODO: Test OpenRunRequested once SQLite/storage is implemented.

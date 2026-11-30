@@ -26,6 +26,9 @@ using stfuzz::gui::start_window::StartWindow;
 using stfuzz::gui::window_controller::WindowController;
 using stfuzz::utils::ErrorCode;
 
+namespace stfuzz::gui::window_controller {
+namespace {
+
 class WindowControllerTest : public ::testing::Test {
  protected:
   MainWindow main_window_;
@@ -350,6 +353,9 @@ TEST_F(WindowControllerTest, ReContinuingDevicesKeepsPacketsStepDone) {
   ASSERT_NE(packets_status, nullptr);
   EXPECT_EQ(packets_status->text(), QString::fromUtf8("Done"));
 }
+
+}  // namespace
+}  // namespace stfuzz::gui::window_controller
 
 // TODO: Add remaining integration tests once future WindowController flows are
 // implemented:
