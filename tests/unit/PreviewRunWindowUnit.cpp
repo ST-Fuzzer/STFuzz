@@ -10,7 +10,9 @@
 
 #include "gui/PreviewRunWindow.hpp"
 
-namespace stfuzz::gui::preview_run_window {
+namespace stfuzz {
+namespace gui {
+namespace preview_run_window {
 namespace {
 
 class PreviewRunWindowTest : public ::testing::Test {
@@ -183,7 +185,9 @@ TEST_F(PreviewRunWindowTest, SignalsEmission) {
 }
 
 }  // namespace
-}  // namespace stfuzz::gui::preview_run_window
+}  // namespace preview_run_window
+}  // namespace gui
+}  // namespace stfuzz
 
 // TODO(Nader): Add unit tests once remaining PreviewRunWindow setters/updates
 // are implemented:

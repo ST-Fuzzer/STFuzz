@@ -26,7 +26,9 @@ using stfuzz::gui::start_window::StartWindow;
 using stfuzz::gui::window_controller::WindowController;
 using stfuzz::utils::ErrorCode;
 
-namespace stfuzz::gui::window_controller {
+namespace stfuzz {
+namespace gui {
+namespace window_controller {
 namespace {
 
 class WindowControllerTest : public ::testing::Test {
@@ -355,7 +357,9 @@ TEST_F(WindowControllerTest, ReContinuingDevicesKeepsPacketsStepDone) {
 }
 
 }  // namespace
-}  // namespace stfuzz::gui::window_controller
+}  // namespace window_controller
+}  // namespace gui
+}  // namespace stfuzz
 
 // TODO(Nader): Add remaining integration tests once future WindowController
 // flows are implemented:

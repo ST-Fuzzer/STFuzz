@@ -9,7 +9,9 @@
 
 #include "gui/RunNameAndPathWindow.hpp"
 
-namespace stfuzz::gui::run_name_and_path_window {
+namespace stfuzz {
+namespace gui {
+namespace run_name_and_path_window {
 namespace {
 
 class RunNameAndPathWindowTest : public ::testing::Test {
@@ -300,7 +302,9 @@ TEST_F(RunNameAndPathWindowTest, ReservedWindowsDeviceNamesBlockContinue) {
 }
 
 }  // namespace
-}  // namespace stfuzz::gui::run_name_and_path_window
+}  // namespace run_name_and_path_window
+}  // namespace gui
+}  // namespace stfuzz
 
 // TODO(Nader): Test Browse button and editable folder path once
 // database/storage is implemented.

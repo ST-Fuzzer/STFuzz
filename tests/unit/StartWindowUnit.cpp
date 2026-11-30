@@ -6,7 +6,9 @@
 
 #include "gui/StartWindow.hpp"
 
-namespace stfuzz::gui::start_window {
+namespace stfuzz {
+namespace gui {
+namespace start_window {
 namespace {
 
 class StartWindowTest : public ::testing::Test {
@@ -69,6 +71,8 @@ TEST_F(StartWindowTest, CloseRequestedEmitsOpenMainWindowRequested) {
 }
 
 }  // namespace
-}  // namespace stfuzz::gui::start_window
+}  // namespace start_window
+}  // namespace gui
+}  // namespace stfuzz
 
 // TODO(Nader): Test OpenRunRequested once SQLite/storage is implemented.

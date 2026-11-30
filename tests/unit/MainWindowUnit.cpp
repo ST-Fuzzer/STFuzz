@@ -11,7 +11,9 @@
 
 #include "gui/MainWindow.hpp"
 
-namespace stfuzz::gui::main_window {
+namespace stfuzz {
+namespace gui {
+namespace main_window {
 namespace {
 
 class MainWindowTest : public ::testing::Test {
@@ -188,7 +190,9 @@ TEST_F(MainWindowTest, ExitRun) {
 }
 
 }  // namespace
-}  // namespace stfuzz::gui::main_window
+}  // namespace main_window
+}  // namespace gui
+}  // namespace stfuzz
 
 // TODO(Nader): Add unit tests once remaining MainWindow features are
 // implemented:
