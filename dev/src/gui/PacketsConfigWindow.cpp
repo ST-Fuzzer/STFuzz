@@ -111,7 +111,7 @@ class LineNumberArea : public QWidget {
       : QWidget(editor), editor_(editor) {}
 
   [[nodiscard]] QSize sizeHint() const override {
-    return QSize(editor_->LineNumberAreaWidth(), 0);
+    return {editor_->LineNumberAreaWidth(), 0};
   }
 
  protected:
