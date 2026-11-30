@@ -33,7 +33,9 @@
 
 #include "gui/FramedDialog.hpp"
 
-namespace stfuzz::gui::devices_window {
+namespace stfuzz {
+namespace gui {
+namespace devices_window {
 
 namespace {
 
@@ -537,4 +539,6 @@ void DevicesWindow::UpdateControls() {
   continue_button_->setEnabled(online);
 }
 
-}  // namespace stfuzz::gui::devices_window
+}  // namespace devices_window
+}  // namespace gui
+}  // namespace stfuzz
