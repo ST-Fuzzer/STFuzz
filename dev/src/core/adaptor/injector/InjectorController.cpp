@@ -8,7 +8,9 @@
 
 #include "core/adaptor/AdaptorConfigInterface.hpp"
 #include "core/adaptor/AdaptorSubscriber.hpp"
-#include "core/device_manager/SerialLinkInterface.hpp"
+#include "core/device_manager/DeviceManager.hpp"
+#include "core/device_manager/DeviceSubscriber.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 #include "utils/SerDes.hpp"
 
@@ -17,18 +19,27 @@ namespace core {
 namespace adaptor {
 namespace injector {
 
-InjectorController::InjectorController(const IAdaptorConfig& config,
-                                       device_manager::ISerialLink& link)
-    : config_(config.Entries()), link_(link) {
-  static_cast<void>(link_.Subscribe(this));
+namespace {
+
+constexpr device_manager::DeviceRole kInjectorRole =
+    device_manager::DeviceRole::kInjector;
+
 }
 
-InjectorController::~InjectorController() { link_.Unsubscribe(this); }
+InjectorController::InjectorController(
+    const IAdaptorConfig& config, device_manager::DeviceManager& device_manager)
+    : config_(config.Entries()), device_manager_(device_manager) {
+  static_cast<void>(device_manager_.Subscribe(this));
+}
+
+InjectorController::~InjectorController() {
+  device_manager_.Unsubscribe(this);
+}
 
 stfuzz::utils::ErrorCode InjectorController::Send(
     const AdaptorMessage& message) {
   if (const auto* text = std::get_if<std::string>(&message.data)) {
-    return link_.Write(*text);
+    return device_manager_.SendFrame(kInjectorRole, *text);
   }
 
   const auto* payload = std::get_if<ConfigMap>(&message.data);
@@ -67,7 +78,7 @@ stfuzz::utils::ErrorCode InjectorController::Send(
     return result;
   }
 
-  return link_.Write(frame);
+  return device_manager_.SendFrame(kInjectorRole, frame);
 }
 
 stfuzz::utils::ErrorCode InjectorController::Subscribe(
@@ -93,7 +104,20 @@ void InjectorController::Unsubscribe(IAdaptorSubscriber* subscriber) {
       subscribers_.end());
 }
 
-void InjectorController::Update(const std::string& frame) {
+void InjectorController::Update(device_manager::DeviceEvent event,
+                                const device_manager::DeviceState& device) {
+  static_cast<void>(event);
+  static_cast<void>(device);
+}
+
+void InjectorController::Update(device_manager::FrameDirection direction,
+                                const device_manager::DeviceState& device,
+                                const std::string& frame) {
+  if (direction != device_manager::FrameDirection::kReceived ||
+      device.role != kInjectorRole) {
+    return;
+  }
+
   AdaptorMessage message;
   message.code = stfuzz::utils::ErrorCode::kOk;
   message.data = frame;
@@ -112,7 +136,7 @@ void InjectorController::Notify(const AdaptorMessage& message) {
   }
 }
 
-}  // namespace injector
-}  // namespace adaptor
-}  // namespace core
-}  // namespace stfuzz
+}
+}
+}
+}

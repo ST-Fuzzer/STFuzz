@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "core/device_manager/SerialLinkSubscriber.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
@@ -13,13 +13,11 @@ class ISerialLink {
  public:
   virtual ~ISerialLink() = default;
 
-  [[nodiscard]] virtual stfuzz::utils::ErrorCode Write(
-      const std::string& frame) = 0;
-  [[nodiscard]] virtual stfuzz::utils::ErrorCode Subscribe(
-      ISerialLinkSubscriber* subscriber) = 0;
-  virtual void Unsubscribe(ISerialLinkSubscriber* subscriber) = 0;
+  [[nodiscard]] virtual utils::ErrorCode Send(DeviceRole role,
+                                              const std::string& frame) = 0;
+  [[nodiscard]] virtual utils::ErrorCode Receive(DeviceRole role,
+                                                 std::string* frame) = 0;
 };
-
-}  // namespace device_manager
-}  // namespace core
-}  // namespace stfuzz
+}
+}
+}
