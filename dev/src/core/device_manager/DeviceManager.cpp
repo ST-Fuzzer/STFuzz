@@ -237,8 +237,7 @@ utils::ErrorCode ConfigurePort(HANDLE handle, uint32_t baud_rate) {
   return utils::ErrorCode::kOk;
 }
 
-std::unique_ptr<ISerialLink> CreateSerialLink(void* handle,
-                                              const DeviceState&) {
+std::unique_ptr<ISerialLink> CreateSerialLink(void* handle) {
   return std::make_unique<STWBSerialLink>(handle);
 }
 }  // namespace
@@ -472,7 +471,7 @@ utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name) {
 
   PortEntry entry;
   entry.handle = handle;
-  entry.link = CreateSerialLink(handle, target->second);
+  entry.link = CreateSerialLink(handle);
   open_ports_.emplace(port_name, std::move(entry));
   return utils::ErrorCode::kOk;
 }
