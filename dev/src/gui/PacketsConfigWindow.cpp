@@ -47,11 +47,10 @@ constexpr const char* kInstructionText =
     "Packets: hexadecimal bytes in packet order, each byte with 0x, "
     "one packet per line";
 constexpr const char* kExampleText =
-    "Parts of each test (one per line):\n"
     "TxStart <length>,<header bytes>,[<data bytes>]* [<nb_frame>] "
     "[<delay_in_ms>] [<stopOnTxFailed>] [<RSSIThreshold>]\n"
     "\n"
-    "Example of a real test:\n"
+    "Example:\n"
     "TxStart 0x0F 0x41 0x88 0x01 0x34 0x12 0x00 0x00 0x01 0x00 0x11 0x22 "
     "0x33 0x44 100";
 
