@@ -1,6 +1,6 @@
 add_executable(unit_test SerDesUnit.cpp
   InjectorConfigUnit.cpp
-  InjectorControllerUnit.cpp
+  STWBSerialLinkUnit.cpp
 )
 target_link_libraries(unit_test PRIVATE stfuzz_test_main)
 target_link_libraries(unit_test PRIVATE stfuzz_utils stfuzz_adaptor stfuzz_core)
