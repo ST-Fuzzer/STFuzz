@@ -41,12 +41,6 @@ class DeviceManager {
 
   [[nodiscard]] utils::ErrorCode OpenPort(const std::string& port_name);
   [[nodiscard]] utils::ErrorCode ClosePort(const std::string& port_name);
-
-  [[nodiscard]] utils::ErrorCode SendFrame(DeviceRole role,
-                                           const std::string& frame);
-  [[nodiscard]] utils::ErrorCode ReceiveFrame(DeviceRole role,
-                                              std::string* frame);
-
   [[nodiscard]] utils::ErrorCode Subscribe(IDeviceSubscriber* subscriber);
   void Unsubscribe(IDeviceSubscriber* subscriber);
 

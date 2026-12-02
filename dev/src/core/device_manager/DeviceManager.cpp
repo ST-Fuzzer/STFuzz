@@ -486,32 +486,6 @@ utils::ErrorCode DeviceManager::ClosePort(const std::string& port_name) {
   return utils::ErrorCode::kOk;
 }
 
-utils::ErrorCode DeviceManager::SendFrame(DeviceRole role,
-                                          const std::string& frame) {
-  if (frame.empty()) {
-    return utils::ErrorCode::kInvalidArgument;
-  }
-  ISerialLink* link = nullptr;
-  const utils::ErrorCode result = AcquireLink(role, &link);
-  if (!utils::IsOk(result)) {
-    return result;
-  }
-  return link->Send(role, frame);
-}
-
-utils::ErrorCode DeviceManager::ReceiveFrame(DeviceRole role,
-                                             std::string* frame) {
-  if (frame == nullptr) {
-    return utils::ErrorCode::kInvalidArgument;
-  }
-  ISerialLink* link = nullptr;
-  const utils::ErrorCode result = AcquireLink(role, &link);
-  if (!utils::IsOk(result)) {
-    return result;
-  }
-  return link->Receive(role, frame);
-}
-
 utils::ErrorCode DeviceManager::Subscribe(IDeviceSubscriber* subscriber) {
   if (subscriber == nullptr) {
     return utils::ErrorCode::kInvalidArgument;
