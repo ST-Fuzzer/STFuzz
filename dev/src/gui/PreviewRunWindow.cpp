@@ -17,6 +17,7 @@
 #include <cstddef>
 
 #include "gui/FramedDialog.hpp"
+#include "gui/GuiStyle.hpp"
 
 namespace stfuzz {
 namespace gui {
@@ -24,27 +25,11 @@ namespace preview_run_window {
 
 namespace {
 
-constexpr const char* kStyleSheet = R"(
-QFrame#card { background: white; border: 1px solid #bdc5d0; }
-QFrame#card_header { background: #03234b; border: none; }
-QLabel#card_title { color: white; font-size: 14px; font-weight: bold; }
-QLabel#field_label { color: #425a78; font-size: 13px; }
-QLabel#field_value { color: #03234b; font-size: 13px; }
-QLabel#role_label { color: #03234b; font-size: 14px; font-weight: bold; }
-QLabel#detail_label { color: #425a78; font-size: 12px; }
-QLabel#hint_label { color: #e6007e; font-size: 13px; }
-QLabel#dot { color: #7b8a9e; font-size: 14px; }
-QLabel#dot[state="good"] { color: #2ea36b; }
-QLabel#dot[state="bad"] { color: #e6007e; }
-QLabel#health_value { color: #425a78; font-size: 13px; }
-QLabel#health_value[state="good"] { color: #2ea36b; }
-QLabel#health_value[state="bad"] { color: #e6007e; }
-QLabel#field_label[muted="true"] { color: #a9b4c3; }
-QLabel#field_value[muted="true"] { color: #a9b4c3; }
-QProgressBar { border: 1px solid #8191a5; background: white; max-height: 12px; }
-QProgressBar::chunk { background: #3cb4e6; }
-QPushButton#edit_button { min-width: 48px; padding: 3px 10px; font-size: 13px; }
-)";
+using style::MakeLabel;
+using style::Repolish;
+using style::SetMuted;
+using style::SetState;
+using style::Text;
 
 constexpr const char* kDash = "\xE2\x80\x94";
 constexpr const char* kDot = "\xE2\x97\x8F";
@@ -73,29 +58,6 @@ constexpr int kProgressWidth = 200;
 constexpr int kMilestoneTests = 1;
 constexpr int kStatusColumn = 1;
 constexpr int kRowsPerDevice = 2;
-
-QString Text(const char* text) { return QString::fromUtf8(text); }
-
-QLabel* MakeLabel(const QString& text, const char* object_name) {
-  auto* label = new QLabel(text);
-  label->setObjectName(Text(object_name));
-  return label;
-}
-
-void Repolish(QWidget* widget) {
-  widget->style()->unpolish(widget);
-  widget->style()->polish(widget);
-}
-
-void SetState(QWidget* widget, const char* state) {
-  widget->setProperty("state", Text(state));
-  Repolish(widget);
-}
-
-void SetMuted(QWidget* widget, bool muted) {
-  widget->setProperty("muted", muted);
-  Repolish(widget);
-}
 
 QGridLayout* MakeGrid(QWidget* body, int stretch_column) {
   auto* grid = new QGridLayout(body);
@@ -170,7 +132,8 @@ const char* HealthStateName(HealthState health) {
 }  // namespace
 
 PreviewRunWindow::PreviewRunWindow(QWidget* parent)
-    : FramedDialog(Text("Preview run"), Text(kStyleSheet), parent) {
+    : FramedDialog(Text("Preview run"), Text(style::PreviewRunWindowSheet()),
+                   parent) {
   setFixedWidth(kWindowWidth);
 
   for (std::size_t i = 0; i < edit_buttons_.size(); ++i) {

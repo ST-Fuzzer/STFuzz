@@ -28,6 +28,7 @@
 #include <algorithm>
 
 #include "gui/FramedDialog.hpp"
+#include "gui/GuiStyle.hpp"
 
 namespace stfuzz {
 namespace gui {
@@ -35,18 +36,12 @@ namespace packets_config_window {
 
 namespace {
 
-constexpr const char* kStyleSheet = R"(
-QLabel#field_label { color: #425a78; font-size: 14px; }
-QLabel#error_label { border: 1px solid #bdc5d0; border-left: 3px solid #e6007e;
-                     padding: 10px 14px; font-size: 14px; }
-QRadioButton { color: #03234b; font-size: 15px; spacing: 8px; }
-QRadioButton:disabled { color: #a9b4c3; }
-QPlainTextEdit { background: white; color: #03234b;
-                 border: 1px solid #8191a5; font-size: 14px;
-                 placeholder-text-color: #9aa6b6; }
-QPlainTextEdit:focus { border: 1px solid #3cb4e6; }
-QPlainTextEdit[invalid="true"] { border: 1px solid #e6007e; }
-)";
+using style::kErrorLineColor;
+using style::kGutterColor;
+using style::kNumberColor;
+using style::MakeLabel;
+using style::SetInvalid;
+using style::Text;
 
 constexpr const char* kInstructionText =
     "Packets: hexadecimal bytes in packet order, each byte with 0x, "
@@ -59,9 +54,6 @@ constexpr const char* kExampleText =
     "Example of a real test:\n"
     "TxStart 0x0F 0x00 0x00 0x0F 0x41 0x88 0x01 0x34 0x12 0x00 0x00 0x01 "
     "0x00 0x11 0x22 0x33 0x44 0x0C 0xC8 #100";
-constexpr const char* kGutterColor = "#eef0f4";
-constexpr const char* kNumberColor = "#7b8a9e";
-constexpr const char* kErrorLineColor = "#fde0ee";
 
 constexpr int kWindowWidth = 860;
 constexpr int kEditorHeight = 230;
@@ -71,20 +63,6 @@ constexpr int kRadioGap = 48;
 constexpr int kAreaPadding = 10;
 constexpr int kMinDigits = 2;
 constexpr int kDecimalBase = 10;
-
-QString Text(const char* text) { return QString::fromUtf8(text); }
-
-QLabel* MakeLabel(const char* text, const char* object_name) {
-  auto* label = new QLabel(Text(text));
-  label->setObjectName(Text(object_name));
-  return label;
-}
-
-void SetInvalid(QWidget* widget, bool invalid) {
-  widget->setProperty("invalid", invalid);
-  widget->style()->unpolish(widget);
-  widget->style()->polish(widget);
-}
 
 class LineNumberArea;
 
@@ -306,7 +284,8 @@ void HighlightLine(QPlainTextEdit* edit, int line_index) {
 }  // namespace
 
 PacketsConfigWindow::PacketsConfigWindow(QWidget* parent)
-    : FramedDialog(Text("Advanced settings"), Text(kStyleSheet), parent),
+    : FramedDialog(Text("Advanced settings"),
+                   Text(style::PacketsConfigWindowSheet()), parent),
       packets_edit_(new NumberedEdit),
       count_label_(MakeLabel("0 packets", "field_label")),
       error_label_(MakeLabel("", "error_label")),

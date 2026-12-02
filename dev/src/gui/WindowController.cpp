@@ -11,6 +11,7 @@
 #include <QtWidgets/qwidget.h>
 
 #include "gui/DevicesWindow.hpp"
+#include "gui/GuiStyle.hpp"
 #include "gui/MainWindow.hpp"
 #include "gui/PacketsConfigWindow.hpp"
 #include "gui/PreviewRunWindow.hpp"
@@ -24,7 +25,7 @@ namespace window_controller {
 
 namespace {
 
-QString Text(const char* text) { return QString::fromUtf8(text); }
+using style::Text;
 
 using RunNameWindow = run_name_and_path_window::RunNameAndPathWindow;
 using DevicesWin = devices_window::DevicesWindow;
@@ -32,7 +33,7 @@ using PacketsWin = packets_config_window::PacketsConfigWindow;
 using PreviewWin = preview_run_window::PreviewRunWindow;
 bool IsValidRunFolder(const QString& folder) {
   const QDir dir(folder);
-  return dir.exists(Text("config.json")) && dir.exists(Text("results.db"));
+  return dir.exists(Text("results.db"));
 }
 
 }  // namespace
@@ -194,7 +195,7 @@ void WindowController::OnOpenRunRequested(const QString& folder) {
   }
   QMessageBox::warning(main_window_, Text("Open run"),
                        Text("This folder is not a valid run. Choose a folder "
-                            "that contains config.json and results.db."));
+                            "that contains results.db."));
 }
 
 void WindowController::OnOpenMainWindowRequested() {

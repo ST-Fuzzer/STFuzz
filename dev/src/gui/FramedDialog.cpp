@@ -10,31 +10,13 @@
 #include <QtWidgets/qpushbutton.h>
 #include <QtWidgets/qwidget.h>
 
+#include "gui/GuiStyle.hpp"
+
 namespace stfuzz {
 namespace gui {
 namespace framed_dialog {
 
 namespace {
-
-constexpr const char* kStyleSheet = R"(
-QDialog { background: white; border: 1px solid #8191a5; }
-QFrame#title_bar { background: #03234b; border: none;
-                   border-bottom: 2px solid #3cb4e6; }
-QLabel#title_text { color: white; font-size: 13px; font-weight: bold; }
-QPushButton#title_close { background: transparent; color: white; border: none;
-                          font-size: 22px; font-weight: bold; padding: 0; }
-QPushButton#title_close:hover { background: #0b3a73; }
-QWidget#dialog_body { background: white; }
-QLabel { background: transparent; color: #03234b; }
-QPushButton { background: white; color: #03234b; border: 1px solid #8191a5;
-              padding: 5px 14px; font-size: 14px; }
-QPushButton:hover { background: #eef6fb; }
-QPushButton[primary="true"] { background: #3cb4e6;
-                              border: 1px solid #03234b; }
-QPushButton[primary="true"]:hover { background: #55c0ec; }
-QPushButton:disabled { color: #a0acbb; background: #f3f5f8;
-                       border: 1px solid #d7dde6; }
-)";
 
 constexpr const char* kDimStyleSheet = "background: rgba(3, 35, 75, 110);";
 
@@ -42,7 +24,7 @@ constexpr int kTitleBarHeight = 30;
 constexpr int kBodyMargin = 28;
 constexpr int kBodyTopMargin = 20;
 
-QString Text(const char* text) { return QString::fromUtf8(text); }
+using style::Text;
 
 }  // namespace
 
@@ -51,7 +33,7 @@ FramedDialog::FramedDialog(const QString& title, const QString& style_sheet,
     : QDialog(parent, Qt::Dialog | Qt::FramelessWindowHint),
       title_bar_(new QFrame),
       close_button_(new QPushButton(Text("\u00d7"))) {
-  setStyleSheet(Text(kStyleSheet) + style_sheet);
+  setStyleSheet(Text(style::FramedDialogSheet()) + style_sheet);
 
   title_bar_->setObjectName(Text("title_bar"));
   title_bar_->setFixedHeight(kTitleBarHeight);
