@@ -7,8 +7,8 @@
 #include "core/adaptor/AdaptorConfigInterface.hpp"
 #include "core/adaptor/AdaptorInterface.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
-#include "core/device_manager/SerialLinkSubscriber.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
+#include "core/device_manager/SerialLinkSubscriber.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
