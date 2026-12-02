@@ -62,13 +62,11 @@ class DeviceManager {
   static void ReleasePort(PortEntry* entry);
   void UpdateDevice(const DeviceState& found);
   void NotifySubscribers(DeviceEvent event, const DeviceState& device);
-  void NotifyFrame(FrameDirection direction, const DeviceState& device,
-                   const std::string& frame);
 
   std::map<std::string, DeviceState> devices_;
   std::map<std::string, PortEntry> open_ports_;
   std::vector<IDeviceSubscriber*> subscribers_;
 };
-}
-}
-}
+}  // namespace device_manager
+}  // namespace core
+}  // namespace stfuzz

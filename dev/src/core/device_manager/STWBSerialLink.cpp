@@ -37,6 +37,7 @@ utils::ErrorCode STWBSerialLink::Send(DeviceRole role, const std::string& frame)
     }
     total_written += written;
   }
+  NotifyFrame(FrameDirection::kSent, role, frame);
   return utils::ErrorCode::kOk;
 }
 
@@ -62,8 +63,12 @@ utils::ErrorCode STWBSerialLink::Receive(DeviceRole role, std::string* frame) {
       break;
     }
   }
-  return frame->empty() ? utils::ErrorCode::kTimeout : utils::ErrorCode::kOk;
+    if (frame->empty()) {
+    return utils::ErrorCode::kTimeout;
+  }
+  NotifyFrame(FrameDirection::kReceived, role, *frame);
+  return utils::ErrorCode::kOk;
 }
-}
-}
-}
+}  // namespace device_manager
+}  // namespace core
+}  // namespace stfuzz

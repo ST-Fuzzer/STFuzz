@@ -269,18 +269,6 @@ void DeviceManager::NotifySubscribers(DeviceEvent event,
   }
 }
 
-void DeviceManager::NotifyFrame(FrameDirection direction,
-                                const DeviceState& device,
-                                const std::string& frame) {
-  const std::vector<IDeviceSubscriber*> snapshot = subscribers_;
-  for (IDeviceSubscriber* subscriber : snapshot) {
-    if (std::find(subscribers_.begin(), subscribers_.end(), subscriber) !=
-        subscribers_.end()) {
-      subscriber->Update(direction, device, frame);
-    }
-  }
-}
-
 utils::ErrorCode DeviceManager::AcquireLink(DeviceRole role,
                                             ISerialLink** link) {
   if (role == DeviceRole::kNone || link == nullptr) {
@@ -509,16 +497,7 @@ utils::ErrorCode DeviceManager::SendFrame(DeviceRole role,
   if (!utils::IsOk(result)) {
     return result;
   }
-  const utils::ErrorCode sent = link->Send(role, frame);
-  if (!utils::IsOk(sent)) {
-    return sent;
-  }
-
-  DeviceState device;
-  if (utils::IsOk(GetDevice(role, &device))) {
-    NotifyFrame(FrameDirection::kSent, device, frame);
-  }
-  return utils::ErrorCode::kOk;
+  return link->Send(role, frame);
 }
 
 utils::ErrorCode DeviceManager::ReceiveFrame(DeviceRole role,
@@ -531,16 +510,7 @@ utils::ErrorCode DeviceManager::ReceiveFrame(DeviceRole role,
   if (!utils::IsOk(result)) {
     return result;
   }
-  const utils::ErrorCode received = link->Receive(role, frame);
-  if (!utils::IsOk(received)) {
-    return received;
-  }
-
-  DeviceState device;
-  if (utils::IsOk(GetDevice(role, &device))) {
-    NotifyFrame(FrameDirection::kReceived, device, *frame);
-  }
-  return utils::ErrorCode::kOk;
+  return link->Receive(role, frame);
 }
 
 utils::ErrorCode DeviceManager::Subscribe(IDeviceSubscriber* subscriber) {
@@ -559,6 +529,6 @@ void DeviceManager::Unsubscribe(IDeviceSubscriber* subscriber) {
       std::remove(subscribers_.begin(), subscribers_.end(), subscriber),
       subscribers_.end());
 }
-}
-}
-}
+}  // namespace device_manager
+}  // namespace core
+}  // namespace stfuzz
