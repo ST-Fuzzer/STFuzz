@@ -1,14 +1,15 @@
 #include "core/adaptor/injector/InjectorController.hpp"
 
-#include <algorithm>
+#include <functional>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <variant>
-#include <vector>
 
 #include "core/adaptor/AdaptorConfigInterface.hpp"
-#include "core/adaptor/AdaptorSubscriber.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
+#include "core/device_manager/SerialLinkSubscriber.hpp"
 #include "utils/ErrorCode.hpp"
 #include "utils/SerDes.hpp"
 
@@ -17,10 +18,17 @@ namespace core {
 namespace adaptor {
 namespace injector {
 
+namespace {
+
+constexpr device_manager::DeviceRole kInjectorRole =
+    device_manager::DeviceRole::kInjector;
+
+}
+
 InjectorController::InjectorController(const IAdaptorConfig& config,
                                        device_manager::ISerialLink& link)
     : config_(config.Entries()), link_(link) {
-  static_cast<void>(link_.Subscribe(this));
+  link_.Subscribe(this);
 }
 
 InjectorController::~InjectorController() { link_.Unsubscribe(this); }
@@ -28,7 +36,7 @@ InjectorController::~InjectorController() { link_.Unsubscribe(this); }
 stfuzz::utils::ErrorCode InjectorController::Send(
     const AdaptorMessage& message) {
   if (const auto* text = std::get_if<std::string>(&message.data)) {
-    return link_.Write(*text);
+    return link_.Send(kInjectorRole, *text);
   }
 
   const auto* payload = std::get_if<ConfigMap>(&message.data);
@@ -67,33 +75,22 @@ stfuzz::utils::ErrorCode InjectorController::Send(
     return result;
   }
 
-  return link_.Write(frame);
+  return link_.Send(kInjectorRole, frame);
 }
 
-stfuzz::utils::ErrorCode InjectorController::Subscribe(
-    IAdaptorSubscriber* subscriber) {
-  if (subscriber == nullptr) {
-    return stfuzz::utils::ErrorCode::kInvalidArgument;
+void InjectorController::SetMessageHandler(MessageHandler handler) {
+  std::scoped_lock<std::mutex> lock(handler_mutex_);
+  handler_ = std::move(handler);
+}
+
+void InjectorController::Update(device_manager::FrameDirection direction,
+                                device_manager::DeviceRole role,
+                                const std::string& frame) {
+  if (direction != device_manager::FrameDirection::kReceived ||
+      role != kInjectorRole) {
+    return;
   }
 
-  std::scoped_lock<std::mutex> lock(subscribers_mutex_);
-  if (std::find(subscribers_.begin(), subscribers_.end(), subscriber) !=
-      subscribers_.end()) {
-    return stfuzz::utils::ErrorCode::kInvalidArgument;
-  }
-
-  subscribers_.push_back(subscriber);
-  return stfuzz::utils::ErrorCode::kOk;
-}
-
-void InjectorController::Unsubscribe(IAdaptorSubscriber* subscriber) {
-  std::scoped_lock<std::mutex> lock(subscribers_mutex_);
-  subscribers_.erase(
-      std::remove(subscribers_.begin(), subscribers_.end(), subscriber),
-      subscribers_.end());
-}
-
-void InjectorController::Update(const std::string& frame) {
   AdaptorMessage message;
   message.code = stfuzz::utils::ErrorCode::kOk;
   message.data = frame;
@@ -101,14 +98,13 @@ void InjectorController::Update(const std::string& frame) {
 }
 
 void InjectorController::Notify(const AdaptorMessage& message) {
-  std::vector<IAdaptorSubscriber*> snapshot;
+  MessageHandler handler;
   {
-    std::scoped_lock<std::mutex> lock(subscribers_mutex_);
-    snapshot = subscribers_;
+    std::scoped_lock<std::mutex> lock(handler_mutex_);
+    handler = handler_;
   }
-
-  for (IAdaptorSubscriber* subscriber : snapshot) {
-    subscriber->Update(message);
+  if (handler) {
+    handler(message);
   }
 }
 

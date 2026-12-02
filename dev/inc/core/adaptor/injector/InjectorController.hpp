@@ -1,12 +1,12 @@
 #pragma once
 
+#include <functional>
 #include <mutex>
 #include <string>
-#include <vector>
 
 #include "core/adaptor/AdaptorConfigInterface.hpp"
 #include "core/adaptor/AdaptorInterface.hpp"
-#include "core/adaptor/AdaptorSubscriber.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
 #include "core/device_manager/SerialLinkSubscriber.hpp"
 #include "utils/ErrorCode.hpp"
@@ -19,6 +19,8 @@ namespace injector {
 class InjectorController final : public IAdaptor,
                                  public device_manager::ISerialLinkSubscriber {
  public:
+  using MessageHandler = std::function<void(const AdaptorMessage&)>;
+
   InjectorController(const IAdaptorConfig& config,
                      device_manager::ISerialLink& link);
   ~InjectorController() override;
@@ -28,11 +30,12 @@ class InjectorController final : public IAdaptor,
 
   [[nodiscard]] stfuzz::utils::ErrorCode Send(
       const AdaptorMessage& message) override;
-  [[nodiscard]] stfuzz::utils::ErrorCode Subscribe(
-      IAdaptorSubscriber* subscriber) override;
-  void Unsubscribe(IAdaptorSubscriber* subscriber) override;
 
-  void Update(const std::string& frame) override;
+  void SetMessageHandler(MessageHandler handler);
+
+  void Update(device_manager::FrameDirection direction,
+              device_manager::DeviceRole role,
+              const std::string& frame) override;
 
  private:
   void Notify(const AdaptorMessage& message);
@@ -40,8 +43,8 @@ class InjectorController final : public IAdaptor,
   const ConfigMap config_;
   device_manager::ISerialLink& link_;
 
-  std::mutex subscribers_mutex_;
-  std::vector<IAdaptorSubscriber*> subscribers_;
+  std::mutex handler_mutex_;
+  MessageHandler handler_;
 };
 
 }  // namespace injector

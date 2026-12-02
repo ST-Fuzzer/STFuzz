@@ -10,13 +10,17 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "core/device_manager/DeviceSubscriber.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
+#include "core/device_manager/STWBSerialLink.hpp"
+#include "core/device_manager/SerialLinkInterface.hpp"
 #include "utils/ErrorCode.hpp"
 #include "utils/SerDes.hpp"
 
@@ -29,7 +33,6 @@ namespace {
 constexpr DWORD kReadTotalTimeoutMs = 1000;
 constexpr DWORD kWriteTimeoutMs = 1000;
 constexpr DWORD kDriverBufferSize = 4096;
-constexpr std::size_t kReadChunkSize = 1024;
 
 utils::ErrorCode ResolveBaudRate(const DeviceManager::ConfigMap& config,
                                  uint32_t* baud_rate) {
@@ -120,6 +123,14 @@ std::string GetDeviceProperty(HDEVINFO device_info,
   return {buffer.data()};
 }
 
+std::string StripPortSuffix(std::string name) {
+  const std::size_t pos = name.rfind(" (COM");
+  if (pos != std::string::npos && !name.empty() && name.back() == ')') {
+    name.erase(pos);
+  }
+  return name;
+}
+
 std::string GetPortName(HDEVINFO device_info, SP_DEVINFO_DATA* device_data) {
   const HKEY key = SetupDiOpenDevRegKey(
       device_info, device_data, DICS_FLAG_GLOBAL, 0, DIREG_DEV, KEY_READ);
@@ -166,7 +177,12 @@ utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices,
     }
 
     device.device_name =
-        GetDeviceProperty(device_info, &device_data, SPDRP_DEVICEDESC);
+        GetDeviceProperty(device_info, &device_data, SPDRP_FRIENDLYNAME);
+    if (device.device_name.empty()) {
+      device.device_name =
+          GetDeviceProperty(device_info, &device_data, SPDRP_DEVICEDESC);
+    }
+    device.device_name = StripPortSuffix(device.device_name);
     if (device.device_name.empty()) {
       device.device_name = device.port_name;
     }
@@ -221,12 +237,24 @@ utils::ErrorCode ConfigurePort(HANDLE handle, uint32_t baud_rate) {
   return utils::ErrorCode::kOk;
 }
 
+std::unique_ptr<ISerialLink> CreateSerialLink(void* handle) {
+  return std::make_unique<STWBSerialLink>(handle);
+}
 }  // namespace
 
 DeviceManager::~DeviceManager() {
-  for (const auto& entry : open_ports_) {
-    CloseHandle(static_cast<HANDLE>(entry.second));
+  for (auto& entry : open_ports_) {
+    ReleasePort(&entry.second);
   }
+}
+
+void DeviceManager::ReleasePort(PortEntry* entry) {
+  entry->link.reset();
+  if (entry->handle != nullptr) {
+    CloseHandle(static_cast<HANDLE>(entry->handle));
+    entry->handle = nullptr;
+  }
+  entry->applied_baud = 0;
 }
 
 void DeviceManager::NotifySubscribers(DeviceEvent event,
@@ -240,22 +268,40 @@ void DeviceManager::NotifySubscribers(DeviceEvent event,
   }
 }
 
-utils::ErrorCode DeviceManager::FindOpenPort(DeviceRole role,
-                                             void** handle) const {
-  if (role == DeviceRole::kNone || handle == nullptr) {
+utils::ErrorCode DeviceManager::AcquireLink(DeviceRole role,
+                                            ISerialLink** link) {
+  if (role == DeviceRole::kNone || link == nullptr) {
     return utils::ErrorCode::kInvalidArgument;
   }
+
   const auto device = std::find_if(
       devices_.begin(), devices_.end(),
       [role](const auto& entry) { return entry.second.role == role; });
   if (device == devices_.end()) {
     return utils::ErrorCode::kRoleNotAssigned;
   }
+
   const auto port = open_ports_.find(device->first);
   if (port == open_ports_.end()) {
     return utils::ErrorCode::kPortNotOpen;
   }
-  *handle = port->second;
+
+  const uint32_t rate = device->second.baud_rate;
+  if (rate == 0) {
+    return utils::ErrorCode::kInvalidBaudRate;
+  }
+
+  PortEntry& entry = port->second;
+  if (entry.applied_baud != rate) {
+    const utils::ErrorCode result =
+        ConfigurePort(static_cast<HANDLE>(entry.handle), rate);
+    if (!utils::IsOk(result)) {
+      return result;
+    }
+    entry.applied_baud = rate;
+  }
+
+  *link = entry.link.get();
   return utils::ErrorCode::kOk;
 }
 
@@ -387,15 +433,6 @@ utils::ErrorCode DeviceManager::SetBaudRate(const std::string& port_name,
     return status;
   }
 
-  const auto open_it = open_ports_.find(port_name);
-  if (open_it != open_ports_.end()) {
-    const utils::ErrorCode cfg_result =
-        ConfigurePort(static_cast<HANDLE>(open_it->second), rate);
-    if (!utils::IsOk(cfg_result)) {
-      return cfg_result;
-    }
-  }
-
   if (target->second.baud_rate != rate) {
     target->second.baud_rate = rate;
     NotifySubscribers(DeviceEvent::kUpdated, target->second);
@@ -416,20 +453,13 @@ utils::ErrorCode DeviceManager::SetHealth(const std::string& port_name,
   return utils::ErrorCode::kOk;
 }
 
-utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name,
-                                         const ConfigMap& config) {
+utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name) {
   const auto target = devices_.find(port_name);
   if (target == devices_.end()) {
     return utils::ErrorCode::kPortNotFound;
   }
   if (open_ports_.find(port_name) != open_ports_.end()) {
     return utils::ErrorCode::kOk;
-  }
-
-  uint32_t rate = 0;
-  const utils::ErrorCode status = ResolveBaudRate(config, &rate);
-  if (!utils::IsOk(status)) {
-    return status;
   }
 
   const std::string path = R"(\\.\)" + port_name;
@@ -439,15 +469,10 @@ utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name,
     return utils::ErrorCode::kPortOpenFailed;
   }
 
-  const utils::ErrorCode result = ConfigurePort(handle, rate);
-  if (!utils::IsOk(result)) {
-    CloseHandle(handle);
-    return result;
-  }
-
-  open_ports_[port_name] = handle;
-  target->second.baud_rate = rate;
-  NotifySubscribers(DeviceEvent::kUpdated, target->second);
+  PortEntry entry;
+  entry.handle = handle;
+  entry.link = CreateSerialLink(handle);
+  open_ports_.emplace(port_name, std::move(entry));
   return utils::ErrorCode::kOk;
 }
 
@@ -456,66 +481,9 @@ utils::ErrorCode DeviceManager::ClosePort(const std::string& port_name) {
   if (port == open_ports_.end()) {
     return utils::ErrorCode::kPortNotOpen;
   }
-  CloseHandle(static_cast<HANDLE>(port->second));
+  ReleasePort(&port->second);
   open_ports_.erase(port);
   return utils::ErrorCode::kOk;
-}
-
-utils::ErrorCode DeviceManager::SendFrame(DeviceRole role,
-                                          const std::string& frame) {
-  if (frame.empty()) {
-    return utils::ErrorCode::kInvalidArgument;
-  }
-  void* port_handle = nullptr;
-  const utils::ErrorCode result = FindOpenPort(role, &port_handle);
-  if (!utils::IsOk(result)) {
-    return result;
-  }
-
-  auto* const handle = static_cast<HANDLE>(port_handle);
-  std::size_t total_written = 0;
-  while (total_written < frame.size()) {
-    DWORD written = 0;
-    const auto remaining = static_cast<DWORD>(frame.size() - total_written);
-    if (WriteFile(handle, frame.data() + total_written, remaining, &written,
-                  nullptr) == 0 ||
-        written == 0) {
-      return utils::ErrorCode::kWriteFailed;
-    }
-    total_written += written;
-  }
-  return utils::ErrorCode::kOk;
-}
-
-utils::ErrorCode DeviceManager::ReceiveFrame(DeviceRole role,
-                                             std::string* frame) {
-  if (frame == nullptr) {
-    return utils::ErrorCode::kInvalidArgument;
-  }
-  void* port_handle = nullptr;
-  const utils::ErrorCode result = FindOpenPort(role, &port_handle);
-  if (!utils::IsOk(result)) {
-    return result;
-  }
-
-  auto* const handle = static_cast<HANDLE>(port_handle);
-  frame->clear();
-  std::array<char, kReadChunkSize> buffer{};
-  for (;;) {
-    DWORD read = 0;
-    if (ReadFile(handle, buffer.data(), static_cast<DWORD>(buffer.size()),
-                 &read, nullptr) == 0) {
-      return utils::ErrorCode::kReadFailed;
-    }
-    if (read == 0) {
-      break;
-    }
-    frame->append(buffer.data(), read);
-    if (read < buffer.size()) {
-      break;
-    }
-  }
-  return frame->empty() ? utils::ErrorCode::kTimeout : utils::ErrorCode::kOk;
 }
 
 utils::ErrorCode DeviceManager::Subscribe(IDeviceSubscriber* subscriber) {
@@ -534,7 +502,6 @@ void DeviceManager::Unsubscribe(IDeviceSubscriber* subscriber) {
       std::remove(subscribers_.begin(), subscribers_.end(), subscriber),
       subscribers_.end());
 }
-
 }  // namespace device_manager
 }  // namespace core
 }  // namespace stfuzz

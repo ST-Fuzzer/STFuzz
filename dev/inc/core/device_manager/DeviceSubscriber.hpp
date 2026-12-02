@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "core/device_manager/DeviceTypes.hpp"
 
 namespace stfuzz {
@@ -10,7 +12,7 @@ class IDeviceSubscriber {
  public:
   virtual ~IDeviceSubscriber() = default;
 
-  virtual void Update(DeviceEvent event, const DeviceState& state) = 0;
+  virtual void Update(DeviceEvent event, const DeviceState& device) = 0;
 };
 
 }  // namespace device_manager
