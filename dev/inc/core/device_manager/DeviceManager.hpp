@@ -45,6 +45,7 @@ class DeviceManager {
   void Unsubscribe(IDeviceSubscriber* subscriber);
 
  private:
+  friend class DeviceManagerTest;
   struct PortEntry {
     void* handle = nullptr;
     std::uint32_t applied_baud = 0;

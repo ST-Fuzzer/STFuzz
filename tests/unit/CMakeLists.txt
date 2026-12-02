@@ -1,4 +1,5 @@
 add_executable(unit_test SerDesUnit.cpp
+  DeviceManagerUnit.cpp
   InjectorConfigUnit.cpp
   STWBSerialLinkUnit.cpp
 )

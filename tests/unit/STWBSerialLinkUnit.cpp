@@ -54,16 +54,16 @@ class STWBSerialLinkTest : public ::testing::Test {
   }
 
   // Create a temporary file handle to simulate a serial port for testing
-  HANDLE CreateEmptyTempFileHandle() {
-    char temp_dir[MAX_PATH] = {};
-    char temp_file[MAX_PATH] = {};
-    if (GetTempPathA(MAX_PATH, temp_dir) == 0 ||
-        GetTempFileNameA(temp_dir, "stf", 0, temp_file) == 0) {
+  static HANDLE CreateEmptyTempFileHandle() {
+    std::array<char, MAX_PATH> temp_dir{};
+    std::array<char, MAX_PATH> temp_file{};
+    if (GetTempPathA(MAX_PATH, temp_dir.data()) == 0 ||
+        GetTempFileNameA(temp_dir.data(), "stf", 0, temp_file.data()) == 0) {
       return INVALID_HANDLE_VALUE;
     }
-    return CreateFileA(temp_file, GENERIC_READ, 0, nullptr, OPEN_EXISTING,
-                       FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE,
-                       nullptr);
+    return CreateFileA(
+        temp_file.data(), GENERIC_READ, 0, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
   }
 
   HANDLE read_pipe_ = INVALID_HANDLE_VALUE;
@@ -74,7 +74,8 @@ class SelfUnsubscribingSubscriber : public ISerialLinkSubscriber {
  public:
   explicit SelfUnsubscribingSubscriber(ISerialLink* link) : link_(link) {}
 
-  void Update(FrameDirection, DeviceRole, const std::string&) override {
+  void Update(FrameDirection /*direction*/, DeviceRole /*role*/,
+              const std::string& /*frame*/) override {
     ++call_count;
     link_->Unsubscribe(this);
   }
@@ -96,11 +97,14 @@ TEST_F(STWBSerialLinkTest, SendAndWritesDataAndNotifiesSubscribers) {
   EXPECT_EQ(link.Send(DeviceRole::kDut, payload), ErrorCode::kOk);
 
   // ensure the data was written into the pipe
-  char buffer[64] = {};
+  constexpr std::size_t kBufferSize = 64;
+  std::array<char, kBufferSize> buffer{};
+
   DWORD bytes_read = 0;
-  ASSERT_NE(ReadFile(read_pipe_, buffer, sizeof(buffer), &bytes_read, nullptr),
+  ASSERT_NE(ReadFile(read_pipe_, buffer.data(),
+                     static_cast<DWORD>(buffer.size()), &bytes_read, nullptr),
             0);
-  EXPECT_EQ(std::string(buffer, bytes_read), payload);
+  EXPECT_EQ(std::string(buffer.data(), bytes_read), payload);
 
   // ensure NotifyFrame was called correctly
   ASSERT_EQ(sub.events.size(), 1U);
@@ -223,13 +227,13 @@ TEST_F(STWBSerialLinkTest, UnsubscribeStopsNotifications) {
 TEST_F(STWBSerialLinkTest, ReceiveHandlesExactChunkSizeMultiple) {
   // Use a temporary file instead of a pipe so EOF returns read = 0 like a
   // serial port.
-  char temp_dir[MAX_PATH] = {};
-  char temp_file[MAX_PATH] = {};
-  ASSERT_NE(GetTempPathA(MAX_PATH, temp_dir), 0);
-  ASSERT_NE(GetTempFileNameA(temp_dir, "stf", 0, temp_file), 0);
+  std::array<char, MAX_PATH> temp_dir{};
+  std::array<char, MAX_PATH> temp_file{};
+  ASSERT_NE(GetTempPathA(MAX_PATH, temp_dir.data()), 0);
+  ASSERT_NE(GetTempFileNameA(temp_dir.data(), "stf", 0, temp_file.data()), 0);
 
   HANDLE file_handle = CreateFileA(
-      temp_file, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+      temp_file.data(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
       FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
   ASSERT_NE(file_handle, INVALID_HANDLE_VALUE);
 
