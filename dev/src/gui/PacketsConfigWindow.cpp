@@ -48,12 +48,12 @@ constexpr const char* kInstructionText =
     "one packet per line";
 constexpr const char* kExampleText =
     "Parts of each test (one per line):\n"
-    "TxStart <channel> <power> <CCA> <len> <frame type> <payload> <FCS> "
-    "#<count>\n"
+    "TxStart <length>,<header bytes>,[<data bytes>]* [<nb_frame>] "
+    "[<delay_in_ms>] [<stopOnTxFailed>] [<RSSIThreshold>]\n"
     "\n"
     "Example of a real test:\n"
-    "TxStart 0x0F 0x00 0x00 0x0F 0x41 0x88 0x01 0x34 0x12 0x00 0x00 0x01 "
-    "0x00 0x11 0x22 0x33 0x44 0x0C 0xC8 #100";
+    "TxStart 0x0F 0x41 0x88 0x01 0x34 0x12 0x00 0x00 0x01 0x00 0x11 0x22 "
+    "0x33 0x44 100";
 
 constexpr int kWindowWidth = 860;
 constexpr int kEditorHeight = 230;
