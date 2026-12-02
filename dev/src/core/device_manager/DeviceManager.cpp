@@ -19,8 +19,8 @@
 
 #include "core/device_manager/DeviceSubscriber.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
-#include "core/device_manager/SerialLinkInterface.hpp"
 #include "core/device_manager/STWBSerialLink.hpp"
+#include "core/device_manager/SerialLinkInterface.hpp"
 #include "utils/ErrorCode.hpp"
 #include "utils/SerDes.hpp"
 
@@ -241,7 +241,7 @@ std::unique_ptr<ISerialLink> CreateSerialLink(void* handle,
                                               const DeviceState&) {
   return std::make_unique<STWBSerialLink>(handle);
 }
-}
+}  // namespace
 
 DeviceManager::~DeviceManager() {
   for (auto& entry : open_ports_) {

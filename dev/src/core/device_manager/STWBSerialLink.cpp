@@ -20,7 +20,8 @@ namespace {
 constexpr std::size_t kReadChunkSize = 1024;
 }
 
-utils::ErrorCode STWBSerialLink::Send(DeviceRole role, const std::string& frame) {
+utils::ErrorCode STWBSerialLink::Send(DeviceRole role,
+                                      const std::string& frame) {
   if (role == DeviceRole::kNone || frame.empty()) {
     return utils::ErrorCode::kInvalidArgument;
   }
@@ -63,7 +64,7 @@ utils::ErrorCode STWBSerialLink::Receive(DeviceRole role, std::string* frame) {
       break;
     }
   }
-    if (frame->empty()) {
+  if (frame->empty()) {
     return utils::ErrorCode::kTimeout;
   }
   NotifyFrame(FrameDirection::kReceived, role, *frame);

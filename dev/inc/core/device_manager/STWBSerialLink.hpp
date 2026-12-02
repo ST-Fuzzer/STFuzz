@@ -20,6 +20,6 @@ class STWBSerialLink final : public ISerialLink {
  private:
   void* handle_;
 };
-}
-}
-}
+}  // namespace device_manager
+}  // namespace core
+}  // namespace stfuzz

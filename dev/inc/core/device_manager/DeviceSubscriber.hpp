@@ -13,7 +13,6 @@ class IDeviceSubscriber {
   virtual ~IDeviceSubscriber() = default;
 
   virtual void Update(DeviceEvent event, const DeviceState& device) = 0;
-  
 };
 
 }  // namespace device_manager

@@ -13,7 +13,7 @@ enum class FrameDirection {
   kReceived,
 };
 
- class ISerialLinkSubscriber {
+class ISerialLinkSubscriber {
  public:
   virtual ~ISerialLinkSubscriber() = default;
 

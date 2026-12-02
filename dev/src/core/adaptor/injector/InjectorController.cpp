@@ -1,15 +1,15 @@
 #include "core/adaptor/injector/InjectorController.hpp"
 
-#include <string>
-#include <variant>
 #include <functional>
 #include <mutex>
+#include <string>
 #include <utility>
+#include <variant>
 
 #include "core/adaptor/AdaptorConfigInterface.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
-#include "core/device_manager/SerialLinkSubscriber.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
+#include "core/device_manager/SerialLinkSubscriber.hpp"
 #include "utils/ErrorCode.hpp"
 #include "utils/SerDes.hpp"
 
