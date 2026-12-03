@@ -11,11 +11,11 @@
 #endif
 // clang-format on
 
+#include <gtest/gtest.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <gtest/gtest.h>
-
 #include <string>
 #include <vector>
 
