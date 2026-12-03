@@ -1,12 +1,45 @@
+// clang-format off
+// The tests inspect private DeviceManager state. Everything DeviceManager.hpp
+// depends on is included first, so only DeviceManager's own members are opened.
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "core/device_manager/DeviceSubscriber.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
+#include "core/device_manager/SerialLinkInterface.hpp"
+#include "utils/ErrorCode.hpp"
+
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wkeyword-macro"
+#endif
+#define private public  // NOLINT
 #include "core/device_manager/DeviceManager.hpp"
+#undef private
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
+// clang-format on
 
 // clang-format off
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cerrno>
+#endif
 // clang-format on
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -24,6 +57,50 @@ namespace core {
 namespace device_manager {
 namespace {
 using ::stfuzz::utils::ErrorCode;
+
+#ifdef _WIN32
+void* OpenTempFile() {
+  std::array<char, MAX_PATH> temp_dir{};
+  std::array<char, MAX_PATH> temp_file{};
+  if (GetTempPathA(MAX_PATH, temp_dir.data()) == 0 ||
+      GetTempFileNameA(temp_dir.data(), "stf", 0, temp_file.data()) == 0) {
+    return nullptr;
+  }
+  HANDLE handle = CreateFileA(
+      temp_file.data(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+      FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+  return handle == INVALID_HANDLE_VALUE ? nullptr : handle;
+}
+
+bool IsHandleClosed(void* handle) {
+  DWORD flags = 0;
+  return GetHandleInformation(handle, &flags) == 0;
+}
+#else
+void* FdToHandle(int fd) {
+  // NOLINTBEGIN(performance-no-int-to-ptr)
+  return reinterpret_cast<void*>(static_cast<std::intptr_t>(fd) + 1);
+  // NOLINTEND(performance-no-int-to-ptr)
+}
+
+int HandleToFd(void* handle) {
+  return static_cast<int>(reinterpret_cast<std::intptr_t>(handle) - 1);
+}
+
+void* OpenTempFile() {
+  std::string path = "/tmp/stfuzz_test_XXXXXX";
+  const int fd = mkstemp(path.data());
+  if (fd < 0) {
+    return nullptr;
+  }
+  unlink(path.c_str());
+  return FdToHandle(fd);
+}
+
+bool IsHandleClosed(void* handle) {
+  return fcntl(HandleToFd(handle), F_GETFD) == -1 && errno == EBADF;
+}
+#endif
 
 struct RecordedEvent {
   DeviceEvent event;
@@ -56,17 +133,6 @@ class SelfUnsubscribingDeviceSubscriber : public IDeviceSubscriber {
   DeviceManager* manager_;
 };
 
-HANDLE CreateTempFileHandle() {
-  std::array<char, MAX_PATH> temp_dir{};
-  std::array<char, MAX_PATH> temp_file{};
-  if (GetTempPathA(MAX_PATH, temp_dir.data()) == 0 ||
-      GetTempFileNameA(temp_dir.data(), "dev", 0, temp_file.data()) == 0) {
-    return INVALID_HANDLE_VALUE;
-  }
-  return CreateFileA(temp_file.data(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
-                     CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-}
-
 }  // namespace
 
 class DeviceManagerTest : public ::testing::Test {
@@ -92,8 +158,8 @@ class DeviceManagerTest : public ::testing::Test {
   static void SeedOpenPortWithTempHandle(DeviceManager& target,
                                          const std::string& port_name,
                                          std::uint32_t applied_baud = 0) {
-    HANDLE handle = CreateTempFileHandle();
-    ASSERT_NE(handle, INVALID_HANDLE_VALUE);
+    void* handle = OpenTempFile();
+    ASSERT_NE(handle, nullptr);
     DeviceManager::PortEntry entry;
     entry.handle = handle;
     entry.link = std::make_unique<InjectorStm32WbSerialLink>(handle);
@@ -113,8 +179,8 @@ class DeviceManagerTest : public ::testing::Test {
     manager_.UpdateDevice(found);
   }
 
-  static HANDLE GetPortHandle(const DeviceManager& target,
-                              const std::string& port_name) {
+  static void* GetPortHandle(const DeviceManager& target,
+                             const std::string& port_name) {
     return target.open_ports_.at(port_name).handle;
   }
 
@@ -321,7 +387,7 @@ TEST_F(DeviceManagerTest, SetBaudRateRejectsMissingOrInvalidRates) {
             ErrorCode::kInvalidBaudRate);
 }
 
-// if (handle == INVALID_HANDLE_VALUE) -> if (port == open_ports_.end())
+// if (open fails) -> if (port == open_ports_.end())
 TEST_F(DeviceManagerTest, OpenAndClosePortErrorPaths) {
   SeedDevice("COM999");
   EXPECT_EQ(manager_.OpenPort("COM999"), ErrorCode::kPortOpenFailed);
@@ -457,15 +523,14 @@ TEST_F(DeviceManagerTest,
 }
 
 TEST_F(DeviceManagerTest, DestructorReleasesRemainingOpenPorts) {
-  HANDLE raw_handle = INVALID_HANDLE_VALUE;
+  void* raw_handle = nullptr;
   {
     DeviceManager temp_manager;
     SeedOpenPortWithTempHandle(temp_manager, "COM1");
     raw_handle = GetPortHandle(temp_manager, "COM1");
-  }  // ~DeviceManager() runs here and calls CloseHandle(raw_handle)
+  }  // ~DeviceManager() runs here and closes raw_handle
 
-  DWORD flags = 0;
-  EXPECT_EQ(GetHandleInformation(raw_handle, &flags), 0);
+  EXPECT_TRUE(IsHandleClosed(raw_handle));
 }
 
 }  // namespace device_manager

@@ -72,7 +72,7 @@ TEST(InjectorConfigTest, GetValueReturnsNotFoundAndPreservesOutput) {
 
   std::string value = "unchanged";
   EXPECT_EQ(config.GetValue(value, "non_existent_key"),
-            ErrorCode::kKeyNotFound);
+            ErrorCode::kConfigKeyNotFound);
   EXPECT_EQ(value, "unchanged");
 }
 

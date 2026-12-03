@@ -1,9 +1,19 @@
 #include "core/device_manager/InjectorStm32WbSerialLink.hpp"
 
 // clang-format off
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cerrno>
+#endif
 // clang-format on
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <gtest/gtest.h>
 
 #include <string>
@@ -19,6 +29,147 @@ namespace core {
 namespace device_manager {
 namespace {
 using ::stfuzz::utils::ErrorCode;
+
+#ifdef _WIN32
+void* BadHandle() { return INVALID_HANDLE_VALUE; }
+
+void* OpenTempFile() {
+  std::array<char, MAX_PATH> temp_dir{};
+  std::array<char, MAX_PATH> temp_file{};
+  if (GetTempPathA(MAX_PATH, temp_dir.data()) == 0 ||
+      GetTempFileNameA(temp_dir.data(), "stf", 0, temp_file.data()) == 0) {
+    return nullptr;
+  }
+  HANDLE handle = CreateFileA(
+      temp_file.data(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+      FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+  return handle == INVALID_HANDLE_VALUE ? nullptr : handle;
+}
+
+bool MakePipe(void** read_end, void** write_end) {
+  HANDLE read_handle = nullptr;
+  HANDLE write_handle = nullptr;
+  if (CreatePipe(&read_handle, &write_handle, nullptr, 0) == 0) {
+    return false;
+  }
+  *read_end = read_handle;
+  *write_end = write_handle;
+  return true;
+}
+
+void CloseTestHandle(void* handle) {
+  if (handle != nullptr && handle != INVALID_HANDLE_VALUE) {
+    CloseHandle(handle);
+  }
+}
+
+bool WriteAll(void* handle, const std::string& data) {
+  std::size_t total = 0;
+  while (total < data.size()) {
+    DWORD written = 0;
+    if (WriteFile(handle, data.data() + total,
+                  static_cast<DWORD>(data.size() - total), &written,
+                  nullptr) == 0 ||
+        written == 0) {
+      return false;
+    }
+    total += written;
+  }
+  return true;
+}
+
+std::string ReadSome(void* handle, std::size_t max_bytes) {
+  std::string buffer(max_bytes, '\0');
+  DWORD read = 0;
+  if (ReadFile(handle, buffer.data(), static_cast<DWORD>(max_bytes), &read,
+               nullptr) == 0) {
+    return {};
+  }
+  buffer.resize(read);
+  return buffer;
+}
+
+bool Rewind(void* handle) {
+  return SetFilePointer(handle, 0, nullptr, FILE_BEGIN) !=
+         INVALID_SET_FILE_POINTER;
+}
+#else
+void* FdToHandle(int fd) {
+  // NOLINTBEGIN(performance-no-int-to-ptr)
+  return reinterpret_cast<void*>(static_cast<std::intptr_t>(fd) + 1);
+  // NOLINTEND(performance-no-int-to-ptr)
+}
+
+int HandleToFd(void* handle) {
+  return static_cast<int>(reinterpret_cast<std::intptr_t>(handle) - 1);
+}
+
+// Non-null handle whose descriptor is closed, so read/write fail.
+void* BadHandle() {
+  const int fd = open("/dev/null", O_RDONLY);
+  if (fd < 0) {
+    return FdToHandle(9999);
+  }
+  close(fd);
+  return FdToHandle(fd);
+}
+
+void* OpenTempFile() {
+  std::string path = "/tmp/stfuzz_test_XXXXXX";
+  const int fd = mkstemp(path.data());
+  if (fd < 0) {
+    return nullptr;
+  }
+  unlink(path.c_str());
+  return FdToHandle(fd);
+}
+
+bool MakePipe(void** read_end, void** write_end) {
+  std::array<int, 2> fds{};
+  if (pipe(fds.data()) != 0) {
+    return false;
+  }
+  *read_end = FdToHandle(fds[0]);
+  *write_end = FdToHandle(fds[1]);
+  return true;
+}
+
+void CloseTestHandle(void* handle) {
+  if (handle != nullptr) {
+    close(HandleToFd(handle));
+  }
+}
+
+bool WriteAll(void* handle, const std::string& data) {
+  const int fd = HandleToFd(handle);
+  std::size_t total = 0;
+  while (total < data.size()) {
+    const ssize_t written = write(fd, data.data() + total, data.size() - total);
+    if (written < 0 && errno == EINTR) {
+      continue;
+    }
+    if (written <= 0) {
+      return false;
+    }
+    total += static_cast<std::size_t>(written);
+  }
+  return true;
+}
+
+std::string ReadSome(void* handle, std::size_t max_bytes) {
+  std::string buffer(max_bytes, '\0');
+  const ssize_t count = read(HandleToFd(handle), buffer.data(), max_bytes);
+  if (count < 0) {
+    return {};
+  }
+  buffer.resize(static_cast<std::size_t>(count));
+  return buffer;
+}
+
+bool Rewind(void* handle) {
+  return lseek(HandleToFd(handle), 0, SEEK_SET) == 0;
+}
+#endif
 
 struct ReceivedEvent {
   FrameDirection direction;
@@ -41,33 +192,16 @@ class InjectorStm32WbSerialLinkTest : public ::testing::Test {
  protected:
   void SetUp() override {
     // Simulate a serial port using a pipe for testing
-    ASSERT_NE(CreatePipe(&read_pipe_, &write_pipe_, nullptr, 0), 0);
+    ASSERT_TRUE(MakePipe(&read_pipe_, &write_pipe_));
   }
 
   void TearDown() override {
-    if (read_pipe_ != INVALID_HANDLE_VALUE) {
-      CloseHandle(read_pipe_);
-    }
-    if (write_pipe_ != INVALID_HANDLE_VALUE) {
-      CloseHandle(write_pipe_);
-    }
+    CloseTestHandle(read_pipe_);
+    CloseTestHandle(write_pipe_);
   }
 
-  // Create a temporary file handle to simulate a serial port for testing
-  static HANDLE CreateEmptyTempFileHandle() {
-    std::array<char, MAX_PATH> temp_dir{};
-    std::array<char, MAX_PATH> temp_file{};
-    if (GetTempPathA(MAX_PATH, temp_dir.data()) == 0 ||
-        GetTempFileNameA(temp_dir.data(), "stf", 0, temp_file.data()) == 0) {
-      return INVALID_HANDLE_VALUE;
-    }
-    return CreateFileA(
-        temp_file.data(), GENERIC_READ, 0, nullptr, OPEN_EXISTING,
-        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-  }
-
-  HANDLE read_pipe_ = INVALID_HANDLE_VALUE;
-  HANDLE write_pipe_ = INVALID_HANDLE_VALUE;
+  void* read_pipe_ = nullptr;
+  void* write_pipe_ = nullptr;
 };
 
 class SelfUnsubscribingSubscriber : public ISerialLinkSubscriber {
@@ -98,13 +232,7 @@ TEST_F(InjectorStm32WbSerialLinkTest, SendAndWritesDataAndNotifiesSubscribers) {
 
   // ensure the data was written into the pipe
   constexpr std::size_t kBufferSize = 64;
-  std::array<char, kBufferSize> buffer{};
-
-  DWORD bytes_read = 0;
-  ASSERT_NE(ReadFile(read_pipe_, buffer.data(),
-                     static_cast<DWORD>(buffer.size()), &bytes_read, nullptr),
-            0);
-  EXPECT_EQ(std::string(buffer.data(), bytes_read), payload);
+  EXPECT_EQ(ReadSome(read_pipe_, kBufferSize), payload);
 
   // ensure NotifyFrame was called correctly
   ASSERT_EQ(sub.events.size(), 1U);
@@ -119,12 +247,9 @@ TEST_F(InjectorStm32WbSerialLinkTest,
   FakeSerialLinkSubscriber sub;
   link.Subscribe(&sub);
 
-  // Simulate incoming data by writing to the read pipe
+  // Simulate incoming data by writing to the write end of the pipe
   const std::string incoming = "ACK_FRAME";
-  DWORD written = 0;
-  ASSERT_NE(WriteFile(write_pipe_, incoming.data(),
-                      static_cast<DWORD>(incoming.size()), &written, nullptr),
-            0);
+  ASSERT_TRUE(WriteAll(write_pipe_, incoming));
 
   // Ensure that Receive reads the data and clears any old frame content
   std::string received_frame = "OLD_GARBAGE_DATA";
@@ -150,9 +275,9 @@ TEST_F(InjectorStm32WbSerialLinkTest,
   EXPECT_EQ(link.Send(DeviceRole::kDut, ""), ErrorCode::kInvalidArgument);
 }
 
-// if (WriteFile(...) == 0 || written == 0)
+// if (write fails || written == 0)
 TEST_F(InjectorStm32WbSerialLinkTest, SendReturnsWriteFailedOnInvalidHandle) {
-  InjectorStm32WbSerialLink link(INVALID_HANDLE_VALUE);
+  InjectorStm32WbSerialLink link(BadHandle());
 
   EXPECT_EQ(link.Send(DeviceRole::kDut, "DATA"), ErrorCode::kWriteFailed);
 }
@@ -169,9 +294,9 @@ TEST_F(InjectorStm32WbSerialLinkTest,
             ErrorCode::kInvalidArgument);
 }
 
-// if (ReadFile(...) == 0)
+// if (read fails)
 TEST_F(InjectorStm32WbSerialLinkTest, ReceiveReturnsReadFailedOnInvalidHandle) {
-  InjectorStm32WbSerialLink link(INVALID_HANDLE_VALUE);
+  InjectorStm32WbSerialLink link(BadHandle());
   std::string frame;
 
   EXPECT_EQ(link.Receive(DeviceRole::kDut, &frame), ErrorCode::kReadFailed);
@@ -179,8 +304,8 @@ TEST_F(InjectorStm32WbSerialLinkTest, ReceiveReturnsReadFailedOnInvalidHandle) {
 
 // if (read == 0) break; -> if (frame->empty())
 TEST_F(InjectorStm32WbSerialLinkTest, ReceiveReturnsTimeoutWhenZeroBytesRead) {
-  HANDLE empty_file = CreateEmptyTempFileHandle();
-  ASSERT_NE(empty_file, INVALID_HANDLE_VALUE);
+  void* empty_file = OpenTempFile();
+  ASSERT_NE(empty_file, nullptr);
 
   InjectorStm32WbSerialLink link(empty_file);
   std::string frame = "SHOULD_BE_CLEARED";
@@ -188,7 +313,7 @@ TEST_F(InjectorStm32WbSerialLinkTest, ReceiveReturnsTimeoutWhenZeroBytesRead) {
   EXPECT_EQ(link.Receive(DeviceRole::kDut, &frame), ErrorCode::kTimeout);
   EXPECT_TRUE(frame.empty());
 
-  CloseHandle(empty_file);
+  CloseTestHandle(empty_file);
 }
 
 /*Subscription tests*/
@@ -230,24 +355,12 @@ TEST_F(InjectorStm32WbSerialLinkTest, UnsubscribeStopsNotifications) {
 TEST_F(InjectorStm32WbSerialLinkTest, ReceiveHandlesExactChunkSizeMultiple) {
   // Use a temporary file instead of a pipe so EOF returns read = 0 like a
   // serial port.
-  std::array<char, MAX_PATH> temp_dir{};
-  std::array<char, MAX_PATH> temp_file{};
-  ASSERT_NE(GetTempPathA(MAX_PATH, temp_dir.data()), 0);
-  ASSERT_NE(GetTempFileNameA(temp_dir.data(), "stf", 0, temp_file.data()), 0);
-
-  HANDLE file_handle = CreateFileA(
-      temp_file.data(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
-      FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-  ASSERT_NE(file_handle, INVALID_HANDLE_VALUE);
+  void* file_handle = OpenTempFile();
+  ASSERT_NE(file_handle, nullptr);
 
   const std::string large_frame(2048, 'A');
-  DWORD written = 0;
-  ASSERT_NE(
-      WriteFile(file_handle, large_frame.data(),
-                static_cast<DWORD>(large_frame.size()), &written, nullptr),
-      0);
-  ASSERT_NE(SetFilePointer(file_handle, 0, nullptr, FILE_BEGIN),
-            INVALID_SET_FILE_POINTER);
+  ASSERT_TRUE(WriteAll(file_handle, large_frame));
+  ASSERT_TRUE(Rewind(file_handle));
 
   InjectorStm32WbSerialLink link(file_handle);
   std::string received_frame;
@@ -255,7 +368,7 @@ TEST_F(InjectorStm32WbSerialLinkTest, ReceiveHandlesExactChunkSizeMultiple) {
   EXPECT_EQ(received_frame.size(), 2048U);
   EXPECT_EQ(received_frame, large_frame);
 
-  CloseHandle(file_handle);
+  CloseTestHandle(file_handle);
 }
 
 TEST_F(InjectorStm32WbSerialLinkTest,
