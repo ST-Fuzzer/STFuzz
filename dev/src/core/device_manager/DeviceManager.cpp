@@ -1,8 +1,19 @@
 #include "core/device_manager/DeviceManager.hpp"
 
 // clang-format off
+#ifdef _WIN32
 #include <windows.h>
 #include <setupapi.h>
+#else
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <termios.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <filesystem>
+#include <fstream>
+#endif
 // clang-format on
 
 #include <algorithm>
@@ -30,9 +41,11 @@ namespace device_manager {
 
 namespace {
 
+#ifdef _WIN32
 constexpr DWORD kReadTotalTimeoutMs = 1000;
 constexpr DWORD kWriteTimeoutMs = 1000;
 constexpr DWORD kDriverBufferSize = 4096;
+#endif
 constexpr std::size_t kReadChunkSize = 1024;
 
 utils::ErrorCode ResolveBaudRate(const DeviceManager::ConfigMap& config,
@@ -94,6 +107,7 @@ utils::ErrorCode ResolveVendorId(const DeviceManager::ConfigMap& config,
   return utils::ErrorCode::kOk;
 }
 
+#ifdef _WIN32
 utils::ErrorCode ParseVendorId(uint16_t* vendor_id,
                                const std::string& hardware_id) {
   const std::size_t position = hardware_id.find("VID_");
@@ -201,7 +215,8 @@ utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices,
   return utils::ErrorCode::kOk;
 }
 
-utils::ErrorCode ConfigurePort(HANDLE handle, uint32_t baud_rate) {
+utils::ErrorCode ConfigurePort(void* handle_ptr, uint32_t baud_rate) {
+  const HANDLE handle = static_cast<HANDLE>(handle_ptr);
   DCB dcb{};
   dcb.DCBlength = sizeof(dcb);
   if (GetCommState(handle, &dcb) == 0) {
@@ -237,6 +252,139 @@ utils::ErrorCode ConfigurePort(HANDLE handle, uint32_t baud_rate) {
   PurgeComm(handle, PURGE_RXCLEAR | PURGE_TXCLEAR);
   return utils::ErrorCode::kOk;
 }
+#else
+namespace fs = std::filesystem;
+
+void* ToHandle(int fd) {
+  return reinterpret_cast<void*>(static_cast<std::intptr_t>(fd) + 1);
+}
+
+int ToFd(void* handle) {
+  return static_cast<int>(reinterpret_cast<std::intptr_t>(handle) - 1);
+}
+
+bool MapBaudRate(uint32_t baud, speed_t* speed) {
+  struct Entry {
+    uint32_t rate;
+    speed_t constant;
+  };
+  static constexpr Entry kTable[] = {
+      {1200, B1200},       {2400, B2400},       {4800, B4800},
+      {9600, B9600},       {19200, B19200},     {38400, B38400},
+      {57600, B57600},     {115200, B115200},   {230400, B230400},
+      {460800, B460800},   {921600, B921600},   {1000000, B1000000},
+      {2000000, B2000000}, {3000000, B3000000}, {4000000, B4000000},
+  };
+  for (const Entry& entry : kTable) {
+    if (entry.rate == baud) {
+      *speed = entry.constant;
+      return true;
+    }
+  }
+  return false;
+}
+
+std::string ReadFirstLine(const fs::path& path) {
+  std::ifstream file(path);
+  std::string line;
+  std::getline(file, line);
+  while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
+    line.pop_back();
+  }
+  return line;
+}
+
+bool FindUsbDeviceDir(const fs::path& start, fs::path* usb_dir) {
+  std::error_code ec;
+  fs::path current = fs::canonical(start, ec);
+  if (ec) {
+    return false;
+  }
+  while (current != current.parent_path()) {
+    if (fs::exists(current / "idVendor", ec)) {
+      *usb_dir = current;
+      return true;
+    }
+    current = current.parent_path();
+  }
+  return false;
+}
+
+bool ParseHex16(const std::string& text, uint16_t* value) {
+  uint32_t raw = 0;
+  const char* const begin = text.data();
+  const char* const end = begin + text.size();
+  const auto res = std::from_chars(begin, end, raw, 16);
+  if (text.empty() || res.ec != std::errc() || res.ptr != end ||
+      raw > 0xFFFFU) {
+    return false;
+  }
+  *value = static_cast<uint16_t>(raw);
+  return true;
+}
+
+utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices,
+                                 uint16_t expected_vendor_id) {
+  std::error_code ec;
+  fs::directory_iterator it("/sys/class/tty", ec);
+  if (ec) {
+    return utils::ErrorCode::kPortScanFailed;
+  }
+
+  for (const fs::directory_entry& entry : it) {
+    const std::string name = entry.path().filename().string();
+    if (name.rfind("ttyUSB", 0) != 0 && name.rfind("ttyACM", 0) != 0) {
+      continue;
+    }
+
+    DeviceState device;
+    device.port_name = "/dev/" + name;
+    device.device_name = device.port_name;
+    device.connection_state = ConnectionState::kConnected;
+
+    fs::path usb_dir;
+    if (FindUsbDeviceDir(entry.path() / "device", &usb_dir)) {
+      const std::string product = ReadFirstLine(usb_dir / "product");
+      if (!product.empty()) {
+        device.device_name = product;
+      }
+      uint16_t vendor_id = 0;
+      device.supported =
+          ParseHex16(ReadFirstLine(usb_dir / "idVendor"), &vendor_id) &&
+          vendor_id == expected_vendor_id;
+    }
+    devices->push_back(device);
+  }
+  return utils::ErrorCode::kOk;
+}
+
+utils::ErrorCode ConfigurePort(void* handle, uint32_t baud_rate) {
+  const int fd = ToFd(handle);
+  speed_t speed = B0;
+  if (!MapBaudRate(baud_rate, &speed)) {
+    return utils::ErrorCode::kInvalidBaudRate;
+  }
+
+  termios tty{};
+  if (tcgetattr(fd, &tty) != 0) {
+    return utils::ErrorCode::kPortConfigFailed;
+  }
+  cfmakeraw(&tty);
+  tty.c_cflag |= (CLOCAL | CREAD);
+  tty.c_cflag &= ~(CSTOPB | CRTSCTS);
+  tty.c_cc[VMIN] = 0;
+  tty.c_cc[VTIME] = 10;
+  if (cfsetispeed(&tty, speed) != 0 || cfsetospeed(&tty, speed) != 0 ||
+      tcsetattr(fd, TCSANOW, &tty) != 0) {
+    return utils::ErrorCode::kPortConfigFailed;
+  }
+
+  int lines = TIOCM_DTR | TIOCM_RTS;
+  static_cast<void>(ioctl(fd, TIOCMBIS, &lines));
+  tcflush(fd, TCIOFLUSH);
+  return utils::ErrorCode::kOk;
+}
+#endif
 
 std::unique_ptr<ISerialLink> CreateSerialLink(void* handle) {
   return std::make_unique<InjectorStm32WbSerialLink>(handle);
@@ -252,7 +400,11 @@ DeviceManager::~DeviceManager() {
 void DeviceManager::ReleasePort(PortEntry* entry) {
   entry->link.reset();
   if (entry->handle != nullptr) {
+#ifdef _WIN32
     CloseHandle(static_cast<HANDLE>(entry->handle));
+#else
+    close(ToFd(entry->handle));
+#endif
     entry->handle = nullptr;
   }
   entry->applied_baud = 0;
@@ -264,6 +416,7 @@ utils::ErrorCode DeviceManager::SendFrame(void* handle_ptr,
     return utils::ErrorCode::kInvalidArgument;
   }
 
+#ifdef _WIN32
   auto* const handle = static_cast<HANDLE>(handle_ptr);
   std::size_t total_written = 0;
   while (total_written < frame.size()) {
@@ -276,6 +429,21 @@ utils::ErrorCode DeviceManager::SendFrame(void* handle_ptr,
     }
     total_written += written;
   }
+#else
+  const int fd = ToFd(handle_ptr);
+  std::size_t total_written = 0;
+  while (total_written < frame.size()) {
+    const ssize_t written =
+        write(fd, frame.data() + total_written, frame.size() - total_written);
+    if (written < 0 && errno == EINTR) {
+      continue;
+    }
+    if (written <= 0) {
+      return utils::ErrorCode::kWriteFailed;
+    }
+    total_written += static_cast<std::size_t>(written);
+  }
+#endif
   return utils::ErrorCode::kOk;
 }
 
@@ -285,9 +453,10 @@ utils::ErrorCode DeviceManager::ReceiveFrame(void* handle_ptr,
     return utils::ErrorCode::kInvalidArgument;
   }
 
-  auto* const handle = static_cast<HANDLE>(handle_ptr);
   frame->clear();
   std::array<char, kReadChunkSize> buffer{};
+#ifdef _WIN32
+  auto* const handle = static_cast<HANDLE>(handle_ptr);
   for (;;) {
     DWORD read = 0;
     if (ReadFile(handle, buffer.data(), static_cast<DWORD>(buffer.size()),
@@ -302,6 +471,25 @@ utils::ErrorCode DeviceManager::ReceiveFrame(void* handle_ptr,
       break;
     }
   }
+#else
+  const int fd = ToFd(handle_ptr);
+  for (;;) {
+    const ssize_t read = ::read(fd, buffer.data(), buffer.size());
+    if (read < 0 && errno == EINTR) {
+      continue;
+    }
+    if (read < 0) {
+      return utils::ErrorCode::kReadFailed;
+    }
+    if (read == 0) {
+      break;
+    }
+    frame->append(buffer.data(), static_cast<std::size_t>(read));
+    if (static_cast<std::size_t>(read) < buffer.size()) {
+      break;
+    }
+  }
+#endif
   if (frame->empty()) {
     return utils::ErrorCode::kTimeout;
   }
@@ -345,7 +533,7 @@ utils::ErrorCode DeviceManager::AcquireLink(DeviceRole role,
   PortEntry& entry = port->second;
   if (entry.applied_baud != rate) {
     const utils::ErrorCode result =
-        ConfigurePort(static_cast<HANDLE>(entry.handle), rate);
+        ConfigurePort(entry.handle, rate);
     if (!utils::IsOk(result)) {
       return result;
     }
@@ -513,12 +701,26 @@ utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name) {
     return utils::ErrorCode::kOk;
   }
 
+#ifdef _WIN32
   const std::string path = R"(\\.\)" + port_name;
   const HANDLE handle = CreateFileA(path.c_str(), GENERIC_READ | GENERIC_WRITE,
                                     0, nullptr, OPEN_EXISTING, 0, nullptr);
   if (handle == INVALID_HANDLE_VALUE) {
     return utils::ErrorCode::kPortOpenFailed;
   }
+#else
+  const int fd = open(port_name.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
+  if (fd < 0) {
+    return utils::ErrorCode::kPortOpenFailed;
+  }
+  const int flags = fcntl(fd, F_GETFL);
+  if (ioctl(fd, TIOCEXCL) != 0 || flags < 0 ||
+      fcntl(fd, F_SETFL, flags & ~O_NONBLOCK) != 0) {
+    close(fd);
+    return utils::ErrorCode::kPortOpenFailed;
+  }
+  void* const handle = ToHandle(fd);
+#endif
 
   PortEntry entry;
   entry.handle = handle;
