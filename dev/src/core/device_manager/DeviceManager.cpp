@@ -216,7 +216,7 @@ utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices,
 }
 
 utils::ErrorCode ConfigurePort(void* handle_ptr, uint32_t baud_rate) {
-  const auto handle = static_cast<HANDLE>(handle_ptr);
+  auto* const handle = static_cast<HANDLE>(handle_ptr);
   DCB dcb{};
   dcb.DCBlength = sizeof(dcb);
   if (GetCommState(handle, &dcb) == 0) {
