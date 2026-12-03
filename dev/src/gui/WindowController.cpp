@@ -11,25 +11,29 @@
 #include <QtWidgets/qwidget.h>
 
 #include "gui/DevicesWindow.hpp"
+#include "gui/GuiStyle.hpp"
 #include "gui/MainWindow.hpp"
 #include "gui/PacketsConfigWindow.hpp"
+#include "gui/PreviewRunWindow.hpp"
 #include "gui/RunNameAndPathWindow.hpp"
 #include "gui/StartWindow.hpp"
 #include "utils/ErrorCode.hpp"
 
-namespace stfuzz::gui::window_controller {
+namespace stfuzz {
+namespace gui {
+namespace window_controller {
 
 namespace {
+
+using style::Text;
 
 using RunNameWindow = run_name_and_path_window::RunNameAndPathWindow;
 using DevicesWin = devices_window::DevicesWindow;
 using PacketsWin = packets_config_window::PacketsConfigWindow;
-
-QString Text(const char* text) { return QString::fromUtf8(text); }
-
+using PreviewWin = preview_run_window::PreviewRunWindow;
 bool IsValidRunFolder(const QString& folder) {
   const QDir dir(folder);
-  return dir.exists(Text("config.json")) && dir.exists(Text("results.db"));
+  return dir.exists(Text("results.db"));
 }
 
 }  // namespace
@@ -42,14 +46,49 @@ WindowController::WindowController(main_window::MainWindow* main_window,
             &WindowController::OnNewRunRequested);
     connect(main_window_, &main_window::MainWindow::RunNameAndPathRequested,
             this, &WindowController::OnNewRunRequested);
-    connect(main_window_, &main_window::MainWindow::ExitRunRequested, this,
-            &WindowController::OnExitRunRequested);
     connect(main_window_, &main_window::MainWindow::OpenRunRequested, this,
             &WindowController::OnOpenRunRequested);
     connect(main_window_, &main_window::MainWindow::DevicesRequested, this,
             &WindowController::OnDevicesRequested);
+    connect(main_window_, &main_window::MainWindow::ExitRunRequested, this,
+            &WindowController::OnExitRunRequested);
     connect(main_window_, &main_window::MainWindow::PacketsRequested, this,
             &WindowController::OnPacketsRequested);
+    // TEMPORARY-WALKTHROUGH-PREVIEW-BEGIN
+    // TODO(ahmed): Remove these shortcuts when the earlier windows are done.
+    // Ctrl+Shift+P opens Preview as milestone one shows it (no devices).
+    // Ctrl+Shift+D opens Preview with the Injector and DUT connected.
+    auto* show_preview = new QShortcut(
+        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P), main_window_);
+    show_preview->setContext(Qt::ApplicationShortcut);
+    connect(show_preview, &QShortcut::activated, this, [this] {
+      run_name_ = Text("Run 1");
+      run_folder_ = Text(R"(C:\Users\Engineer\AppData\Local\ST.fuzz\Runs)");
+      static_cast<void>(OpenPreviewWindow());
+    });
+    auto* show_connected = new QShortcut(
+        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D), main_window_);
+    show_connected->setContext(Qt::ApplicationShortcut);
+    connect(show_connected, &QShortcut::activated, this, [this] {
+      run_name_ = Text("Run 1");
+      run_folder_ = Text(R"(C:\Users\Engineer\AppData\Local\ST.fuzz\Runs)");
+      static_cast<void>(OpenPreviewWindow());
+      auto* preview = qobject_cast<PreviewWin*>(current_window_);
+      if (preview == nullptr) {
+        return;
+      }
+      preview_run_window::DeviceStatus injector;
+      injector.link = preview_run_window::LinkState::kConnected;
+      injector.health = preview_run_window::HealthState::kAlive;
+      injector.detail = Text("COM3, 115200");
+      preview->SetDevice(preview_run_window::DeviceRole::kInjector, injector);
+      preview_run_window::DeviceStatus dut;
+      dut.link = preview_run_window::LinkState::kConnected;
+      dut.health = preview_run_window::HealthState::kAlive;
+      dut.detail = Text("COM4, 115200");
+      preview->SetDevice(preview_run_window::DeviceRole::kDut, dut);
+    });
+    // TEMPORARY-WALKTHROUGH-PREVIEW-END
   }
 }
 
@@ -156,15 +195,11 @@ void WindowController::OnOpenRunRequested(const QString& folder) {
   }
   QMessageBox::warning(main_window_, Text("Open run"),
                        Text("This folder is not a valid run. Choose a folder "
-                            "that contains config.json and results.db."));
+                            "that contains results.db."));
 }
 
 void WindowController::OnOpenMainWindowRequested() {
   static_cast<void>(OpenMainWindow());
-}
-
-void WindowController::OnNewRunRequested() {
-  static_cast<void>(OpenRunNameAndPathWindow());
 }
 
 stfuzz::utils::ErrorCode WindowController::OpenDevicesWindow() {
@@ -207,6 +242,42 @@ stfuzz::utils::ErrorCode WindowController::OpenPacketsConfigWindow() {
   }
   return result;
 }
+
+stfuzz::utils::ErrorCode WindowController::OpenPreviewWindow() {
+  auto* window = new PreviewWin;
+  window->SetRun(run_name_, run_folder_);
+  connect(window, &PreviewWin::EditRequested, this,
+          [this](preview_run_window::Section section) {
+            switch (section) {
+              case preview_run_window::Section::kRun:
+                static_cast<void>(OpenRunNameAndPathWindow());
+                break;
+              case preview_run_window::Section::kDevices:
+                static_cast<void>(OpenDevicesWindow());
+                break;
+              case preview_run_window::Section::kGeneration:
+                static_cast<void>(OpenPacketsConfigWindow());
+                break;
+              case preview_run_window::Section::kProtocolAndLayer:
+              case preview_run_window::Section::kNetwork:
+                break;
+            }
+          });
+  connect(window, &PreviewWin::ContinueWithoutStartingRequested, this,
+          &WindowController::OnOpenMainWindowRequested);
+  connect(window, &PreviewWin::StartRequested, this, [this] {
+    // TODO(ahmed): Start the run once there is a backend.
+    static_cast<void>(OpenMainWindow());
+  });
+  connect(window, &PreviewWin::OpenMainWindowRequested, this,
+          &WindowController::OnOpenMainWindowRequested);
+
+  const stfuzz::utils::ErrorCode result = ShowWindow(window);
+  if (!stfuzz::utils::IsOk(result)) {
+    delete window;
+  }
+  return result;
+}
 void WindowController::UpdateRunStatus() {
   if (main_window_ == nullptr || !main_window_->run_loaded()) {
     return;
@@ -219,7 +290,6 @@ void WindowController::UpdateRunStatus() {
   }
   main_window_->SetRunStatus(Text("Not started"), message);
 }
-
 void WindowController::OnDevicesContinued() {
   if (main_window_ != nullptr) {
     // TODO(ahmed): Mark Devices as done once the backend reports the Injector
@@ -256,16 +326,9 @@ void WindowController::OnPacketsDone(const QString& packets_text) {
                                main_window::StepState::kDone);
   }
   UpdateRunStatus();
-  // TODO(ahmed): Open the Preview window here once it is added.
-  static_cast<void>(OpenMainWindow());
-}
-void WindowController::OnDevicesRequested() {
-  static_cast<void>(OpenDevicesWindow());
+  static_cast<void>(OpenPreviewWindow());
 }
 
-void WindowController::OnDevicesPreviousRequested() {
-  static_cast<void>(OpenRunNameAndPathWindow());
-}
 void WindowController::OnRunNameContinued(const QString& run_name,
                                           const QString& folder) {
   run_name_ = run_name;
@@ -292,4 +355,18 @@ void WindowController::OnExitRunRequested() {
   }
 }
 
-}  // namespace stfuzz::gui::window_controller
+void WindowController::OnDevicesRequested() {
+  static_cast<void>(OpenDevicesWindow());
+}
+
+void WindowController::OnDevicesPreviousRequested() {
+  static_cast<void>(OpenRunNameAndPathWindow());
+}
+
+void WindowController::OnNewRunRequested() {
+  static_cast<void>(OpenRunNameAndPathWindow());
+}
+
+}  // namespace window_controller
+}  // namespace gui
+}  // namespace stfuzz

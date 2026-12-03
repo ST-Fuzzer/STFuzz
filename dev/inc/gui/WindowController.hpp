@@ -30,6 +30,8 @@ class WindowController : public QObject {
 
   [[nodiscard]] stfuzz::utils::ErrorCode OpenPacketsConfigWindow();
 
+  [[nodiscard]] stfuzz::utils::ErrorCode OpenPreviewWindow();
+
   [[nodiscard]] stfuzz::utils::ErrorCode OpenMainWindow();
 
   QWidget* main_window() const { return main_window_; }
