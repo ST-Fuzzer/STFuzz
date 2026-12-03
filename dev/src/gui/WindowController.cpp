@@ -1,12 +1,16 @@
 #include "gui/WindowController.hpp"
 
 #include <QtCore/qdir.h>
+#include <QtCore/qnamespace.h>
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
+#include <QtGui/qkeysequence.h>
+#include <QtGui/qshortcut.h>
 #include <QtWidgets/qdialog.h>
 #include <QtWidgets/qmessagebox.h>
 #include <QtWidgets/qwidget.h>
 
+#include "gui/DevicesWindow.hpp"
 #include "gui/MainWindow.hpp"
 #include "gui/RunNameAndPathWindow.hpp"
 #include "gui/StartWindow.hpp"
@@ -17,6 +21,7 @@ namespace stfuzz::gui::window_controller {
 namespace {
 
 using RunNameWindow = run_name_and_path_window::RunNameAndPathWindow;
+using DevicesWin = devices_window::DevicesWindow;
 
 QString Text(const char* text) { return QString::fromUtf8(text); }
 
@@ -39,6 +44,8 @@ WindowController::WindowController(main_window::MainWindow* main_window,
             &WindowController::OnExitRunRequested);
     connect(main_window_, &main_window::MainWindow::OpenRunRequested, this,
             &WindowController::OnOpenRunRequested);
+    connect(main_window_, &main_window::MainWindow::DevicesRequested, this,
+            &WindowController::OnDevicesRequested);
   }
 }
 
@@ -156,6 +163,66 @@ void WindowController::OnNewRunRequested() {
   static_cast<void>(OpenRunNameAndPathWindow());
 }
 
+stfuzz::utils::ErrorCode WindowController::OpenDevicesWindow() {
+  auto* window = new DevicesWin;
+  connect(window, &DevicesWin::PreviousRequested, this,
+          &WindowController::OnDevicesPreviousRequested);
+  connect(window, &DevicesWin::OpenMainWindowRequested, this,
+          &WindowController::OnOpenMainWindowRequested);
+  connect(window, &DevicesWin::ContinueRequested, this,
+          &WindowController::OnDevicesContinued);
+  // TEMPORARY-WALKTHROUGH-BEGIN
+  // TODO(ahmed): Remove this shortcut once Devices is connected to the backend.
+  // Ctrl+Shift+S skips the Devices window, as if Continue was pressed.
+  auto* skip_devices =
+      new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), window);
+  connect(skip_devices, &QShortcut::activated, window,
+          &DevicesWin::ContinueRequested);
+  // TEMPORARY-WALKTHROUGH-END
+
+  const stfuzz::utils::ErrorCode result = ShowWindow(window);
+  if (!stfuzz::utils::IsOk(result)) {
+    delete window;
+  }
+  return result;
+}
+
+void WindowController::UpdateRunStatus() {
+  if (main_window_ == nullptr || !main_window_->run_loaded()) {
+    return;
+  }
+  QString message = Text("Connect the Injector and DUT to start.");
+  if (!devices_continued_) {
+    message = Text("Configure the devices to continue.");
+  }
+  main_window_->SetRunStatus(Text("Not started"), message);
+}
+
+void WindowController::OnDevicesContinued() {
+  if (main_window_ != nullptr) {
+    // TODO(ahmed): Mark Devices as done once the backend reports the Injector
+    // and DUT connected.
+    main_window_->SetStepState(main_window::Step::kDevices,
+                               main_window::StepState::kNotDone);
+    // Milestone one skips these two steps, so they are shown as done.
+    main_window_->SetStepState(main_window::Step::kProtocolAndLayer,
+                               main_window::StepState::kDone);
+    main_window_->SetStepState(main_window::Step::kNetworkSettings,
+                               main_window::StepState::kDone);
+  }
+  devices_continued_ = true;
+  UpdateRunStatus();
+  // TODO(ahmed): Open the Packets window here once it is added.
+  static_cast<void>(OpenMainWindow());
+}
+
+void WindowController::OnDevicesRequested() {
+  static_cast<void>(OpenDevicesWindow());
+}
+
+void WindowController::OnDevicesPreviousRequested() {
+  static_cast<void>(OpenRunNameAndPathWindow());
+}
 void WindowController::OnRunNameContinued(const QString& run_name,
                                           const QString& folder) {
   run_name_ = run_name;
@@ -166,17 +233,16 @@ void WindowController::OnRunNameContinued(const QString& run_name,
                                main_window::StepState::kDone);
     main_window_->SetStepState(main_window::Step::kDevices,
                                main_window::StepState::kNotDone);
-    main_window_->SetRunStatus(Text("Not started"),
-                               Text("Configure the devices to continue."));
   }
-  // TODO(ahmed): Open the Devices window here once it is added.
-  static_cast<void>(OpenMainWindow());
+  UpdateRunStatus();
+  static_cast<void>(OpenDevicesWindow());
 }
 
 void WindowController::OnExitRunRequested() {
   // TODO(ahmed): Save or delete the run once there is a backend.
   run_name_.clear();
   run_folder_.clear();
+  devices_continued_ = false;
   if (main_window_ != nullptr) {
     main_window_->SetRunLoaded(false);
   }
