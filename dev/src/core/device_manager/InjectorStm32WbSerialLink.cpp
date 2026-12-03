@@ -1,4 +1,4 @@
-#include "core/device_manager/STWBSerialLink.hpp"
+#include "core/device_manager/InjectorStm32WbSerialLink.hpp"
 
 #include <string>
 
@@ -10,8 +10,8 @@ namespace stfuzz {
 namespace core {
 namespace device_manager {
 
-utils::ErrorCode STWBSerialLink::Send(DeviceRole role,
-                                      const std::string& frame) {
+utils::ErrorCode InjectorStm32WbSerialLink::Send(DeviceRole role,
+                                                 const std::string& frame) {
   if (role == DeviceRole::kNone || frame.empty()) {
     return utils::ErrorCode::kInvalidArgument;
   }
@@ -24,7 +24,7 @@ utils::ErrorCode STWBSerialLink::Send(DeviceRole role,
   return utils::ErrorCode::kOk;
 }
 
-utils::ErrorCode STWBSerialLink::Receive(DeviceRole role, std::string* frame) {
+utils::ErrorCode InjectorStm32WbSerialLink::Receive(DeviceRole role, std::string* frame) {
   if (role == DeviceRole::kNone || frame == nullptr) {
     return utils::ErrorCode::kInvalidArgument;
   }

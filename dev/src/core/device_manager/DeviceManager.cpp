@@ -19,7 +19,7 @@
 
 #include "core/device_manager/DeviceSubscriber.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
-#include "core/device_manager/STWBSerialLink.hpp"
+#include "core/device_manager/InjectorStm32WbSerialLink.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
 #include "utils/ErrorCode.hpp"
 #include "utils/SerDes.hpp"
@@ -239,7 +239,7 @@ utils::ErrorCode ConfigurePort(HANDLE handle, uint32_t baud_rate) {
 }
 
 std::unique_ptr<ISerialLink> CreateSerialLink(void* handle) {
-  return std::make_unique<STWBSerialLink>(handle);
+  return std::make_unique<InjectorStm32WbSerialLink>(handle);
 }
 }  // namespace
 
