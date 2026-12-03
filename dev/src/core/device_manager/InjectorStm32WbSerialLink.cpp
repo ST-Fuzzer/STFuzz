@@ -24,7 +24,8 @@ utils::ErrorCode InjectorStm32WbSerialLink::Send(DeviceRole role,
   return utils::ErrorCode::kOk;
 }
 
-utils::ErrorCode InjectorStm32WbSerialLink::Receive(DeviceRole role, std::string* frame) {
+utils::ErrorCode InjectorStm32WbSerialLink::Receive(DeviceRole role,
+                                                    std::string* frame) {
   if (role == DeviceRole::kNone || frame == nullptr) {
     return utils::ErrorCode::kInvalidArgument;
   }
