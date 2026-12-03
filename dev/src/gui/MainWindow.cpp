@@ -7,6 +7,7 @@
 #include <QtCore/qnamespace.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qstringlist.h>
+#include <QtGui/qevent.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qcombobox.h>
 #include <QtWidgets/qfiledialog.h>
@@ -15,13 +16,17 @@
 #include <QtWidgets/qheaderview.h>
 #include <QtWidgets/qlabel.h>
 #include <QtWidgets/qmainwindow.h>
+#include <QtWidgets/qmessagebox.h>
 #include <QtWidgets/qprogressbar.h>
 #include <QtWidgets/qpushbutton.h>
 #include <QtWidgets/qstatusbar.h>
 #include <QtWidgets/qtreewidget.h>
 #include <QtWidgets/qwidget.h>
 
+#include <cstdint>
 #include <initializer_list>
+
+#include "gui/GuiStyle.hpp"
 
 namespace stfuzz {
 namespace gui {
@@ -29,48 +34,50 @@ namespace main_window {
 
 namespace {
 
-constexpr const char* kStyleSheet = R"(
-QMainWindow, QStatusBar { background: #eef2f7; color: #1b2a41; }
-QLabel { background: transparent; }
-QFrame#panel { background: white; border: 1px solid #c9d3e0; }
-QFrame#panel_header { background: #0b2a5b; border: none; }
-QFrame#panel_header QLabel { color: white; }
-QLabel#panel_title { font-weight: bold; }
-QFrame#separator { color: #c9d3e0; }
-QLabel#muted { color: #8a97a8; }
-QLabel#state_badge { background: white; border: 1px solid #c9d3e0; padding: 4px 14px; }
-QPushButton { background: white; border: 1px solid #c9d3e0; padding: 5px 12px; }
-QPushButton:disabled { color: #a9b4c3; background: #f6f8fb; }
-QPushButton#step { text-align: left; padding: 6px 10px; }
-QComboBox { background: white; color: #1b2a41; border: 1px solid #c9d3e0; padding: 1px 6px; }
-QTreeWidget { border: none; background: white; }
-QHeaderView::section { background: #f3f6fa; border: none; padding: 3px 6px; color: #5b6b82; }
-QProgressBar { border: 1px solid #c9d3e0; background: #eef2f7; max-height: 10px; }
-QProgressBar::chunk { background: #3aa6e0; }
-QStatusBar { background: #0b2a5b; }
-QStatusBar QLabel { color: white; }
-)";
+using style::kBlue;
+using style::kGreen;
+using style::kGrey;
+using style::MakeLabel;
+using style::Text;
+using style::Texts;
 
 constexpr int kLeftColumnWidth = 340;
 constexpr int kWindowWidth = 1280;
 constexpr int kWindowHeight = 720;
 constexpr int kMargin = 8;
 constexpr int kDevicesTreeHeight = 120;
+constexpr int kStepHeight = 40;
+constexpr int kStepPadding = 10;
+constexpr int kStepSpacing = 8;
+constexpr int kStepDotSize = 10;
 
-QString Text(const char* text) { return QString::fromUtf8(text); }
+enum class SaveChoice : std::uint8_t { kSave, kDontSave, kCancel };
 
-QStringList Texts(std::initializer_list<const char*> texts) {
-  QStringList list;
-  for (const char* text : texts) {
-    list.append(Text(text));
+SaveChoice AskSaveRun(QWidget* parent) {
+  QMessageBox box(QMessageBox::Question, Text("Exit run"),
+                  Text("Save this run? If you don\u2019t save, the run and "
+                       "its results will be deleted."),
+                  QMessageBox::NoButton, parent);
+  QPushButton* save = box.addButton(Text("Save"), QMessageBox::AcceptRole);
+  QPushButton* dont_save =
+      box.addButton(Text("Don\u2019t save"), QMessageBox::DestructiveRole);
+  box.addButton(Text("Cancel"), QMessageBox::RejectRole);
+  box.setDefaultButton(save);
+  box.exec();
+  if (box.clickedButton() == save) {
+    return SaveChoice::kSave;
   }
-  return list;
+  if (box.clickedButton() == dont_save) {
+    return SaveChoice::kDontSave;
+  }
+  return SaveChoice::kCancel;
 }
 
-QLabel* MakeLabel(const char* text, const char* object_name = "") {
-  auto* label = new QLabel(Text(text));
-  label->setObjectName(Text(object_name));
-  return label;
+void SetButtonEnabled(QWidget* owner, const char* name, bool enabled) {
+  auto* button = owner->findChild<QPushButton*>(Text(name));
+  if (button != nullptr) {
+    button->setEnabled(enabled);
+  }
 }
 
 QPushButton* MakeButton(const char* text, bool enabled,
@@ -164,11 +171,73 @@ QWidget* MakeToolbar() {
   layout->addWidget(MakeButton("Stop", false));
   layout->addWidget(MakeSeparator());
   layout->addWidget(MakeButton("Save run", false));
-  layout->addWidget(MakeButton("Exit run", false));
+  layout->addWidget(MakeButton("Exit run", false, "exit_run"));
   layout->addStretch();
-  layout->addWidget(MakeLabel("Create or open a run to continue.", "muted"));
+  layout->addWidget(
+      MakeLabel("Create or open a run to continue.", "status_message"));
   layout->addWidget(MakeLabel("No run", "state_badge"));
   return toolbar;
+}
+
+QString StepStateText(StepState state) {
+  switch (state) {
+    case StepState::kDone:
+      return Text("Done");
+    case StepState::kLocked:
+      return Text("Locked");
+    case StepState::kNotDone:
+      break;
+  }
+  return Text("Not done");
+}
+
+const char* StepStateColor(StepState state) {
+  switch (state) {
+    case StepState::kDone:
+      return kGreen;
+    case StepState::kLocked:
+      return kGrey;
+    case StepState::kNotDone:
+      break;
+  }
+  return kBlue;
+}
+
+void ApplyStepState(QPushButton* button, StepState state) {
+  auto* dot = button->findChild<QLabel*>(Text("step_dot"));
+  auto* status = button->findChild<QLabel*>(Text("step_status"));
+  if (dot == nullptr || status == nullptr) {
+    return;
+  }
+  dot->setStyleSheet(Text("background: %1; border-radius: %2px;")
+                         .arg(Text(StepStateColor(state)))
+                         .arg(kStepDotSize / 2));
+  status->setText(StepStateText(state));
+}
+
+QPushButton* MakeStepButton(qsizetype number, const QString& title) {
+  auto* button = new QPushButton;
+  button->setObjectName(Text("step"));
+  button->setMinimumHeight(kStepHeight);
+
+  auto* title_label = new QLabel(QString::number(number) + Text("  ") + title);
+  auto* dot = new QLabel;
+  dot->setObjectName(Text("step_dot"));
+  dot->setFixedSize(kStepDotSize, kStepDotSize);
+  auto* status = new QLabel;
+  status->setObjectName(Text("step_status"));
+  for (QLabel* label : {title_label, dot, status}) {
+    label->setAttribute(Qt::WA_TransparentForMouseEvents);
+  }
+
+  auto* layout = new QHBoxLayout(button);
+  layout->setContentsMargins(kStepPadding, 0, kStepPadding, 0);
+  layout->setSpacing(kStepSpacing);
+  layout->addWidget(title_label);
+  layout->addWidget(dot);
+  layout->addWidget(status);
+  layout->addStretch(1);
+  return button;
 }
 
 QWidget* MakeSteps() {
@@ -179,16 +248,12 @@ QWidget* MakeSteps() {
       "Network settings",
       "Packets configuration",
   });
-  const QStringList states =
-      Texts({"Not done", "Locked", "Locked", "Locked", "Locked"});
-
   auto* steps = new QWidget;
   auto* layout = new QHBoxLayout(steps);
   layout->setContentsMargins(0, 0, 0, 0);
   for (qsizetype i = 0; i < titles.size(); ++i) {
-    auto* button = new QPushButton(QString::number(i + 1) + Text("  ") +
-                                   titles[i] + Text("\n") + states[i]);
-    button->setObjectName(Text("step"));
+    QPushButton* button = MakeStepButton(i + 1, titles[i]);
+    ApplyStepState(button, i == 0 ? StepState::kNotDone : StepState::kLocked);
     button->setEnabled(i == 0);
     layout->addWidget(button, 1);
   }
@@ -295,7 +360,7 @@ QWidget* MakeRightColumn() {
 
 void FillStatusBar(QStatusBar* bar) {
   bar->setSizeGripEnabled(false);
-  bar->addWidget(MakeLabel("State: No run", ""));
+  bar->addWidget(MakeLabel("State: No run", "status_state"));
   bar->addWidget(MakeLabel("Elapsed: \u2014", ""));
   bar->addWidget(MakeLabel("Rate: \u2014", ""));
   bar->addPermanentWidget(MakeLabel("Run: \u2014", ""));
@@ -305,7 +370,7 @@ void FillStatusBar(QStatusBar* bar) {
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   setWindowTitle(Text("STFuzz"));
-  setStyleSheet(Text(kStyleSheet));
+  setStyleSheet(Text(style::MainWindowSheet()));
 
   auto* central = new QWidget;
   auto* layout = new QVBoxLayout(central);
@@ -325,8 +390,86 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
           &MainWindow::NewRunRequested);
   connect(findChild<QPushButton*>(Text("open_run")), &QPushButton::clicked,
           this, &MainWindow::OnOpenRunClicked);
+  const QList<QPushButton*> step_buttons =
+      findChildren<QPushButton*>(Text("step"));
+  if (!step_buttons.isEmpty()) {
+    connect(step_buttons.first(), &QPushButton::clicked, this,
+            &MainWindow::RunNameAndPathRequested);
+  }
+  if (step_buttons.size() > 1) {
+    connect(step_buttons.at(1), &QPushButton::clicked, this,
+            &MainWindow::DevicesRequested);
+    const auto packets_index =
+        static_cast<qsizetype>(Step::kPacketsConfiguration);
+    if (step_buttons.size() > packets_index) {
+      connect(step_buttons.at(packets_index), &QPushButton::clicked, this,
+              &MainWindow::PacketsRequested);
+    }
+  }
+  connect(findChild<QPushButton*>(Text("exit_run")), &QPushButton::clicked,
+          this, &MainWindow::OnExitRunClicked);
   FillStatusBar(statusBar());
   resize(kWindowWidth, kWindowHeight);
+}
+
+void MainWindow::SetRunLoaded(bool loaded) {
+  run_loaded_ = loaded;
+  SetButtonEnabled(this, "new_run", !loaded);
+  SetButtonEnabled(this, "open_run", !loaded);
+  SetButtonEnabled(this, "exit_run", loaded);
+  if (!loaded) {
+    SetRunStatus(Text("No run"), Text("Create or open a run to continue."));
+  }
+  if (loaded) {
+    return;
+  }
+  SetStepState(Step::kRunNameAndPath, StepState::kNotDone);
+  SetStepState(Step::kDevices, StepState::kLocked);
+  SetStepState(Step::kProtocolAndLayer, StepState::kLocked);
+  SetStepState(Step::kNetworkSettings, StepState::kLocked);
+  SetStepState(Step::kPacketsConfiguration, StepState::kLocked);
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+  if (run_loaded_) {
+    if (AskSaveRun(this) == SaveChoice::kCancel) {
+      event->ignore();
+      return;
+    }
+    emit ExitRunRequested();
+  }
+  QMainWindow::closeEvent(event);
+}
+
+void MainWindow::OnExitRunClicked() {
+  if (AskSaveRun(this) != SaveChoice::kCancel) {
+    emit ExitRunRequested();
+  }
+}
+
+void MainWindow::SetRunStatus(const QString& state, const QString& message) {
+  auto* badge = findChild<QLabel*>(Text("state_badge"));
+  auto* hint = findChild<QLabel*>(Text("status_message"));
+  auto* bar_state = findChild<QLabel*>(Text("status_state"));
+  if (badge != nullptr) {
+    badge->setText(state);
+  }
+  if (hint != nullptr) {
+    hint->setText(message);
+  }
+  if (bar_state != nullptr) {
+    bar_state->setText(Text("State: ") + state);
+  }
+}
+void MainWindow::SetStepState(Step step, StepState state) {
+  const QList<QPushButton*> buttons = findChildren<QPushButton*>(Text("step"));
+  const auto index = static_cast<qsizetype>(step);
+  if (index >= buttons.size()) {
+    return;
+  }
+  QPushButton* button = buttons.at(index);
+  button->setEnabled(state != StepState::kLocked);
+  ApplyStepState(button, state);
 }
 
 void MainWindow::OnOpenRunClicked() {
