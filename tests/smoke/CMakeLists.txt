@@ -1,3 +1,8 @@
 add_executable(smoke_test smoke_placeholder.cpp)
 target_link_libraries(smoke_test PRIVATE stfuzz_test_main)
 gtest_discover_tests(smoke_test PROPERTIES LABELS smoke)
+
+add_executable(gui_smoke_test GuiSmoke.cpp)
+target_link_libraries(gui_smoke_test PRIVATE stfuzz_gui_test_main)
+target_link_libraries(gui_smoke_test PRIVATE stfuzz_utils stfuzz_gui)
+gtest_discover_tests(gui_smoke_test PROPERTIES LABELS smoke)
