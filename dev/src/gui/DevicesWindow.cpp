@@ -32,6 +32,7 @@
 #include <initializer_list>
 
 #include "gui/FramedDialog.hpp"
+#include "gui/GuiStyle.hpp"
 
 namespace stfuzz {
 namespace gui {
@@ -39,31 +40,15 @@ namespace devices_window {
 
 namespace {
 
-constexpr const char* kStyleSheet = R"(
-QLabel#field_label { color: #425a78; font-size: 13px; }
-QLabel#status_label { font-size: 14px; font-weight: bold; }
-QLabel#required_label { font-size: 14px; }
-QLabel#hint_label { color: #425a78; font-size: 13px; }
-QLabel#section_title { font-size: 14px; font-weight: bold; }
-QFrame#settings_box { border: 1px solid #bdc5d0; background: white; }
-QTableWidget { background: white; color: #03234b; border: 1px solid #8191a5;
-               gridline-color: transparent; font-size: 14px; }
-QTableWidget::item { padding: 0 10px; }
-QTableWidget::item:selected { background: #3cb4e6; color: #03234b; }
-QHeaderView::section { background: #03234b; color: white; border: none;
-                       padding: 4px 10px; font-weight: bold; }
-QComboBox { background: white; color: #03234b; border: 1px solid #8191a5;
-            padding: 4px 8px; font-size: 14px; }
-QComboBox:disabled { background: #eef0f4; color: #7b8a9e;
-                     border: 1px solid #d7dde6; }
-QComboBox::drop-down { width: 24px; border: none; background: transparent; }
-QPlainTextEdit { background: white; color: #03234b;
-                 border: 1px solid #8191a5; font-size: 13px; }
-)";
-
-constexpr const char* kGreen = "#3fa66a";
-constexpr const char* kPink = "#e6007e";
-constexpr const char* kGrey = "#8f9bad";
+using style::Dash;
+using style::kArrowColor;
+using style::kArrowDisabledColor;
+using style::kGreen;
+using style::kGrey;
+using style::kPink;
+using style::MakeLabel;
+using style::Text;
+using style::Texts;
 
 constexpr int kWindowWidth = 860;
 constexpr int kSectionGap = 14;
@@ -95,26 +80,6 @@ constexpr int kArrowHalfWidth = 4;
 constexpr int kArrowTop = 2;
 constexpr int kArrowBottom = 3;
 constexpr int kArrowPointCount = 3;
-constexpr const char* kArrowColor = "#03234b";
-constexpr const char* kArrowDisabledColor = "#a0acbb";
-
-QString Text(const char* text) { return QString::fromUtf8(text); }
-
-QStringList Texts(std::initializer_list<const char*> texts) {
-  QStringList list;
-  for (const char* text : texts) {
-    list.append(Text(text));
-  }
-  return list;
-}
-
-QLabel* MakeLabel(const char* text, const char* object_name) {
-  auto* label = new QLabel(Text(text));
-  label->setObjectName(Text(object_name));
-  return label;
-}
-
-QString Dash() { return Text("\u2014"); }
 
 bool RoleHasType(int role) { return role != kSnifferRow; }
 
@@ -228,7 +193,7 @@ QList<DeviceInfo> MakeDevices() {
 }  // namespace
 
 DevicesWindow::DevicesWindow(QWidget* parent)
-    : FramedDialog(Text("Devices"), Text(kStyleSheet), parent),
+    : FramedDialog(Text("Devices"), Text(style::DevicesWindowSheet()), parent),
       status_dot_(new QLabel),
       status_label_(MakeLabel("System status: Offline", "status_label")),
       required_label_(MakeLabel("", "required_label")),

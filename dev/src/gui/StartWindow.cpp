@@ -10,6 +10,7 @@
 #include <QtWidgets/qwidget.h>
 
 #include "gui/FramedDialog.hpp"
+#include "gui/GuiStyle.hpp"
 
 namespace stfuzz {
 namespace gui {
@@ -17,26 +18,16 @@ namespace start_window {
 
 namespace {
 
-constexpr const char* kStyleSheet = R"(
-QLabel#app_name { font-size: 22px; font-weight: bold; }
-QLabel#app_subtitle { color: #425a78; font-size: 14px; }
-QLabel#question { font-size: 17px; }
-QLabel#caption { color: #425a78; font-size: 14px; }
-QLabel#error_label { border: 1px solid #bdc5d0; border-left: 3px solid #e6007e;
-                     padding: 10px 14px; font-size: 14px; }
-QPushButton#new_run, QPushButton#open_run { font-size: 17px; }
-)";
-
 constexpr const char* kInvalidRunText =
     "This folder is not a valid run. Choose a folder that contains "
-    "config.json and results.db.";
+    "results.db.";
 
 constexpr int kWindowWidth = 440;
 constexpr int kButtonHeight = 44;
 constexpr int kButtonGap = 16;
 constexpr int kTitleToQuestionGap = 22;
 
-QString Text(const char* text) { return QString::fromUtf8(text); }
+using style::Text;
 
 QLabel* MakeLabel(const char* text, const char* object_name) {
   auto* label = new QLabel(Text(text));
@@ -47,7 +38,7 @@ QLabel* MakeLabel(const char* text, const char* object_name) {
 }  // namespace
 
 StartWindow::StartWindow(QWidget* parent)
-    : FramedDialog(Text("STFuzz"), Text(kStyleSheet), parent),
+    : FramedDialog(Text("STFuzz"), Text(style::StartWindowSheet()), parent),
       new_run_button_(new QPushButton(Text("New run"))),
       open_run_button_(new QPushButton(Text("Open run"))),
       error_label_(MakeLabel(kInvalidRunText, "error_label")) {

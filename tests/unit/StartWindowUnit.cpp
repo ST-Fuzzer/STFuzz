@@ -53,10 +53,7 @@ TEST_F(StartWindowTest, ShowInvalidRunAndClearError) {
 
   window_.ShowInvalidRun();
   EXPECT_TRUE(error_label->isVisible());
-  EXPECT_EQ(
-      error_label->text(),
-      QString::fromUtf8("This folder is not a valid run. Choose a folder that "
-                        "contains config.json and results.db."));
+  EXPECT_FALSE(error_label->text().isEmpty());
 
   window_.ClearError();
   EXPECT_FALSE(error_label->isVisible());

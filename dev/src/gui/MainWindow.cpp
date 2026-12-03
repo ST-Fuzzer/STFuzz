@@ -26,35 +26,20 @@
 #include <cstdint>
 #include <initializer_list>
 
+#include "gui/GuiStyle.hpp"
+
 namespace stfuzz {
 namespace gui {
 namespace main_window {
 
 namespace {
 
-constexpr const char* kStyleSheet = R"(
-QMainWindow, QStatusBar { background: #eef2f7; color: #1b2a41; }
-QLabel { background: transparent; }
-QFrame#panel { background: white; border: 1px solid #c9d3e0; }
-QFrame#panel_header { background: #0b2a5b; border: none; }
-QFrame#panel_header QLabel { color: white; }
-QLabel#panel_title { font-weight: bold; }
-QFrame#separator { color: #c9d3e0; }
-QLabel#muted { color: #8a97a8; }
-QLabel#status_message { color: #8a97a8; }
-QLabel#state_badge { background: white; border: 1px solid #c9d3e0; padding: 4px 14px; }
-QPushButton { background: white; border: 1px solid #c9d3e0; padding: 5px 12px; }
-QPushButton:disabled { color: #a9b4c3; background: #f6f8fb; }
-QPushButton#step { text-align: left; padding: 6px 10px; }
-QPushButton#step:disabled QLabel { color: #a9b4c3; }
-QComboBox { background: white; color: #1b2a41; border: 1px solid #c9d3e0; padding: 1px 6px; }
-QTreeWidget { border: none; background: white; }
-QHeaderView::section { background: #f3f6fa; border: none; padding: 3px 6px; color: #5b6b82; }
-QProgressBar { border: 1px solid #c9d3e0; background: #eef2f7; max-height: 10px; }
-QProgressBar::chunk { background: #3aa6e0; }
-QStatusBar { background: #0b2a5b; }
-QStatusBar QLabel { color: white; }
-)";
+using style::kBlue;
+using style::kGreen;
+using style::kGrey;
+using style::MakeLabel;
+using style::Text;
+using style::Texts;
 
 constexpr int kLeftColumnWidth = 340;
 constexpr int kWindowWidth = 1280;
@@ -65,12 +50,6 @@ constexpr int kStepHeight = 40;
 constexpr int kStepPadding = 10;
 constexpr int kStepSpacing = 8;
 constexpr int kStepDotSize = 10;
-
-constexpr const char* kNotDoneColor = "#3aa6e0";
-constexpr const char* kDoneColor = "#3fa66a";
-constexpr const char* kLockedColor = "#8f9bad";
-
-QString Text(const char* text) { return QString::fromUtf8(text); }
 
 enum class SaveChoice : std::uint8_t { kSave, kDontSave, kCancel };
 
@@ -99,20 +78,6 @@ void SetButtonEnabled(QWidget* owner, const char* name, bool enabled) {
   if (button != nullptr) {
     button->setEnabled(enabled);
   }
-}
-
-QStringList Texts(std::initializer_list<const char*> texts) {
-  QStringList list;
-  for (const char* text : texts) {
-    list.append(Text(text));
-  }
-  return list;
-}
-
-QLabel* MakeLabel(const char* text, const char* object_name = "") {
-  auto* label = new QLabel(Text(text));
-  label->setObjectName(Text(object_name));
-  return label;
 }
 
 QPushButton* MakeButton(const char* text, bool enabled,
@@ -229,13 +194,13 @@ QString StepStateText(StepState state) {
 const char* StepStateColor(StepState state) {
   switch (state) {
     case StepState::kDone:
-      return kDoneColor;
+      return kGreen;
     case StepState::kLocked:
-      return kLockedColor;
+      return kGrey;
     case StepState::kNotDone:
       break;
   }
-  return kNotDoneColor;
+  return kBlue;
 }
 
 void ApplyStepState(QPushButton* button, StepState state) {
@@ -405,7 +370,7 @@ void FillStatusBar(QStatusBar* bar) {
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   setWindowTitle(Text("STFuzz"));
-  setStyleSheet(Text(kStyleSheet));
+  setStyleSheet(Text(style::MainWindowSheet()));
 
   auto* central = new QWidget;
   auto* layout = new QVBoxLayout(central);

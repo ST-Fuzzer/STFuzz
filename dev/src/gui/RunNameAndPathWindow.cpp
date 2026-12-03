@@ -13,6 +13,7 @@
 #include <QtWidgets/qwidget.h>
 
 #include "gui/FramedDialog.hpp"
+#include "gui/GuiStyle.hpp"
 
 namespace stfuzz {
 namespace gui {
@@ -20,18 +21,9 @@ namespace run_name_and_path_window {
 
 namespace {
 
-constexpr const char* kStyleSheet = R"(
-QLabel#field_label { color: #425a78; font-size: 13px; }
-QLabel#path_preview { font-size: 14px; }
-QLabel#error_label { border: 1px solid #bdc5d0; border-left: 3px solid #e6007e;
-                     padding: 10px 14px; font-size: 14px; }
-QLineEdit { background: white; color: #03234b; border: 1px solid #8191a5;
-            padding: 5px 8px; font-size: 14px; }
-QLineEdit:focus { border: 1px solid #3cb4e6; }
-QLineEdit[invalid="true"] { border: 1px solid #e6007e; }
-QLineEdit:disabled { background: #eef0f4; color: #7b8a9e;
-                     border: 1px solid #d7dde6; }
-)";
+using style::MakeLabel;
+using style::SetInvalid;
+using style::Text;
 
 constexpr int kWindowWidth = 480;
 constexpr int kSectionGap = 14;
@@ -40,24 +32,10 @@ constexpr int kMaxRunNameLength = 40;
 constexpr char16_t kFirstPrintable = 32;
 constexpr int kReservedDeviceNameLength = 4;
 
-QString Text(const char* text) { return QString::fromUtf8(text); }
-
-QLabel* MakeLabel(const char* text, const char* object_name) {
-  auto* label = new QLabel(Text(text));
-  label->setObjectName(Text(object_name));
-  return label;
-}
-
 QString DefaultFolder() {
   const QString base =
       QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
   return QDir::toNativeSeparators(base + Text("/ST.Fuzz/Runs"));
-}
-
-void SetInvalid(QWidget* widget, bool invalid) {
-  widget->setProperty("invalid", invalid);
-  widget->style()->unpolish(widget);
-  widget->style()->polish(widget);
 }
 
 bool IsReservedName(const QString& name) {
@@ -108,7 +86,8 @@ QString ValidateRunName(const QString& name) {
 }  // namespace
 
 RunNameAndPathWindow::RunNameAndPathWindow(QWidget* parent)
-    : FramedDialog(Text("Run name and path"), Text(kStyleSheet), parent),
+    : FramedDialog(Text("Run name and path"),
+                   Text(style::RunNameAndPathWindowSheet()), parent),
       run_name_edit_(new QLineEdit(Text("Run 1"))),
       folder_edit_(new QLineEdit(DefaultFolder())),
       browse_button_(new QPushButton(Text("Browse"))),
