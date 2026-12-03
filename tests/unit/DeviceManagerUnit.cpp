@@ -89,9 +89,9 @@ class DeviceManagerTest : public ::testing::Test {
     manager_.devices_[port_name] = std::move(state);
   }
 
-  static void SeedOpenPortOn(DeviceManager& target,
-                             const std::string& port_name,
-                             std::uint32_t applied_baud = 0) {
+  static void SeedOpenPortWithTempHandle(DeviceManager& target,
+                                         const std::string& port_name,
+                                         std::uint32_t applied_baud = 0) {
     HANDLE handle = CreateTempFileHandle();
     ASSERT_NE(handle, INVALID_HANDLE_VALUE);
     DeviceManager::PortEntry entry;
@@ -99,11 +99,6 @@ class DeviceManagerTest : public ::testing::Test {
     entry.link = std::make_unique<STWBSerialLink>(handle);
     entry.applied_baud = applied_baud;
     target.open_ports_.emplace(port_name, std::move(entry));
-  }
-
-  void SeedOpenPortWithTempHandle(const std::string& port_name,
-                                  std::uint32_t applied_baud = 0) {
-    SeedOpenPortOn(manager_, port_name, applied_baud);
   }
 
   [[nodiscard]] bool IsPortOpen(const std::string& port_name) const {
@@ -116,6 +111,11 @@ class DeviceManagerTest : public ::testing::Test {
 
   void CallUpdateDevice(const DeviceState& found) {
     manager_.UpdateDevice(found);
+  }
+
+  static HANDLE GetPortHandle(const DeviceManager& target,
+                              const std::string& port_name) {
+    return target.open_ports_.at(port_name).handle;
   }
 
   DeviceManager manager_;
@@ -195,7 +195,7 @@ TEST_F(DeviceManagerTest, SetHealthUpdatesHealthAndNotifiesSubscribers) {
 TEST_F(DeviceManagerTest,
        OpenPortWhenAlreadyOpenReturnsOkAndClosePortReleases) {
   SeedDevice("COM1");
-  SeedOpenPortWithTempHandle("COM1");
+  SeedOpenPortWithTempHandle(manager_, "COM1");
   ASSERT_TRUE(IsPortOpen("COM1"));
 
   EXPECT_EQ(manager_.OpenPort("COM1"), ErrorCode::kOk);
@@ -206,7 +206,7 @@ TEST_F(DeviceManagerTest,
 TEST_F(DeviceManagerTest, AcquireLinkOutputsSerialLinkWhenReady) {
   SeedDevice("COM1", "Board", true, ConnectionState::kConnected,
              DeviceRole::kDut, DeviceHealth::kHealthy, 115200);
-  SeedOpenPortWithTempHandle("COM1", 115200);
+  SeedOpenPortWithTempHandle(manager_, "COM1", 115200);
 
   ISerialLink* link = nullptr;
   EXPECT_EQ(CallAcquireLink(DeviceRole::kDut, &link), ErrorCode::kOk);
@@ -241,7 +241,7 @@ TEST_F(DeviceManagerTest,
 
   SeedDevice("COM999", "Ghost Board", true, ConnectionState::kConnected,
              DeviceRole::kDut, DeviceHealth::kHealthy);
-  SeedOpenPortWithTempHandle("COM999");
+  SeedOpenPortWithTempHandle(manager_, "COM999");
 
   EXPECT_EQ(manager_.ScanPorts({{"vendor_id", "0x0483"}}), ErrorCode::kOk);
   EXPECT_EQ(manager_.ScanPorts({{"vendor_id", "0X0483"}}), ErrorCode::kOk);
@@ -343,7 +343,7 @@ TEST_F(DeviceManagerTest, AcquireLinkValidationAndConfigErrors) {
              DeviceRole::kDut, DeviceHealth::kUnknown, 115200);
   EXPECT_EQ(CallAcquireLink(DeviceRole::kDut, &link), ErrorCode::kPortNotOpen);
 
-  SeedOpenPortWithTempHandle("COM1", 0);
+  SeedOpenPortWithTempHandle(manager_, "COM1", 0);
   EXPECT_EQ(CallAcquireLink(DeviceRole::kDut, &link),
             ErrorCode::kPortConfigFailed);
 
@@ -457,8 +457,15 @@ TEST_F(DeviceManagerTest,
 }
 
 TEST_F(DeviceManagerTest, DestructorReleasesRemainingOpenPorts) {
-  DeviceManager temp_manager;
-  SeedOpenPortOn(temp_manager, "COM1");
+  HANDLE raw_handle = INVALID_HANDLE_VALUE;
+  {
+    DeviceManager temp_manager;
+    SeedOpenPortWithTempHandle(temp_manager, "COM1");
+    raw_handle = GetPortHandle(temp_manager, "COM1");
+  }  // ~DeviceManager() runs here and calls CloseHandle(raw_handle)
+
+  DWORD flags = 0;
+  EXPECT_EQ(GetHandleInformation(raw_handle, &flags), 0);
 }
 
 }  // namespace device_manager
