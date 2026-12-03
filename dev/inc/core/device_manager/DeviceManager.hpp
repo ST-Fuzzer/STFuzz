@@ -49,7 +49,6 @@ class DeviceManager {
                                                      std::string* frame);
 
  private:
-  friend class DeviceManagerTest;
   struct PortEntry {
     void* handle = nullptr;
     std::uint32_t applied_baud = 0;

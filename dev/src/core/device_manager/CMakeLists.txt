@@ -8,4 +8,7 @@ add_library(stfuzz_device_manager STATIC
   ${STFUZZ_INC}/core/device_manager/InjectorStm32WbSerialLink.hpp
 )
 target_include_directories(stfuzz_device_manager PUBLIC ${STFUZZ_INC})
-target_link_libraries(stfuzz_device_manager PUBLIC stfuzz_utils PRIVATE setupapi advapi32)
+target_link_libraries(stfuzz_device_manager PUBLIC stfuzz_utils)
+if(WIN32)
+  target_link_libraries(stfuzz_device_manager PRIVATE setupapi advapi32)
+endif()

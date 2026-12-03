@@ -43,6 +43,7 @@ jobs:
           host: 'windows'
           target: 'desktop'
           arch: 'win64_mingw'
+          tools: 'tools_mingw1310'
           install-deps: 'true'
           cache: 'true'
 
@@ -80,6 +81,7 @@ jobs:
           host: 'windows'
           target: 'desktop'
           arch: 'win64_mingw'
+          tools: 'tools_mingw1310'
           install-deps: 'true'
           cache: 'true'
 
@@ -117,6 +119,7 @@ jobs:
           host: 'windows'
           target: 'desktop'
           arch: 'win64_mingw'
+          tools: 'tools_mingw1310'
           install-deps: 'true'
           cache: 'true'
 

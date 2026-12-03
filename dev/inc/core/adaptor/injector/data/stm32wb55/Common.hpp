@@ -17,6 +17,9 @@ inline constexpr std::array kEntries{
     Entry{"device_name", "P-NUCLEO-WB55"},
 
     Entry{"baud_rate", "921600"},
+    Entry{"data_bits", "8"},
+    Entry{"parity", "none"},
+    Entry{"stop_bits", "1"},
 };
 
 }  // namespace common
