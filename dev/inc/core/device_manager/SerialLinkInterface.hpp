@@ -20,7 +20,11 @@ class ISerialLink {
   [[nodiscard]] virtual utils::ErrorCode Send(DeviceRole role,
                                               const std::string& frame) = 0;
   [[nodiscard]] virtual utils::ErrorCode Receive(DeviceRole role,
-                                                 std::string* frame) = 0;
+                                                 std::string* frame) {
+    static_cast<void>(role);
+    static_cast<void>(frame);
+    return utils::ErrorCode::kNotSupportedFunctionality;
+  }
 
   void Subscribe(ISerialLinkSubscriber* subscriber) {
     if (subscriber == nullptr) {

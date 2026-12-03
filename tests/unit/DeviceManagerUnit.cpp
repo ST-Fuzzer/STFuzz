@@ -15,7 +15,7 @@
 
 #include "core/device_manager/DeviceSubscriber.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
-#include "core/device_manager/STWBSerialLink.hpp"
+#include "core/device_manager/InjectorStm32WbSerialLink.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
 #include "utils/ErrorCode.hpp"
 
@@ -96,7 +96,7 @@ class DeviceManagerTest : public ::testing::Test {
     ASSERT_NE(handle, INVALID_HANDLE_VALUE);
     DeviceManager::PortEntry entry;
     entry.handle = handle;
-    entry.link = std::make_unique<STWBSerialLink>(handle);
+    entry.link = std::make_unique<InjectorStm32WbSerialLink>(handle);
     entry.applied_baud = applied_baud;
     target.open_ports_.emplace(port_name, std::move(entry));
   }
