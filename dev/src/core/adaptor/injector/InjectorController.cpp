@@ -78,11 +78,6 @@ stfuzz::utils::ErrorCode InjectorController::Send(
   return link_.Send(kInjectorRole, frame);
 }
 
-void InjectorController::SetMessageHandler(MessageHandler handler) {
-  std::scoped_lock<std::mutex> lock(handler_mutex_);
-  handler_ = std::move(handler);
-}
-
 void InjectorController::Update(device_manager::FrameDirection direction,
                                 device_manager::DeviceRole role,
                                 const std::string& frame) {
@@ -95,17 +90,6 @@ void InjectorController::Update(device_manager::FrameDirection direction,
   message.code = stfuzz::utils::ErrorCode::kOk;
   message.data = frame;
   Notify(message);
-}
-
-void InjectorController::Notify(const AdaptorMessage& message) {
-  MessageHandler handler;
-  {
-    std::scoped_lock<std::mutex> lock(handler_mutex_);
-    handler = handler_;
-  }
-  if (handler) {
-    handler(message);
-  }
 }
 
 }  // namespace injector
