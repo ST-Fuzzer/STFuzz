@@ -4,6 +4,7 @@ add_library(stfuzz_gui STATIC
   MainWindow.cpp
   StartWindow.cpp
   DevicesWindow.cpp
+  PacketsConfigWindow.cpp
   WindowController.cpp
   RunNameAndPathWindow.cpp
   ${STFUZZ_INC}/gui/RunNameAndPathWindow.hpp
@@ -12,6 +13,7 @@ add_library(stfuzz_gui STATIC
   ${STFUZZ_INC}/gui/MainWindow.hpp
   ${STFUZZ_INC}/gui/StartWindow.hpp
   ${STFUZZ_INC}/gui/DevicesWindow.hpp
+  ${STFUZZ_INC}/gui/PacketsConfigWindow.hpp
   ${STFUZZ_INC}/gui/WindowController.hpp
 )
 target_include_directories(stfuzz_gui PUBLIC ${STFUZZ_INC})

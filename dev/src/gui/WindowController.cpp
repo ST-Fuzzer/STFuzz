@@ -12,6 +12,7 @@
 
 #include "gui/DevicesWindow.hpp"
 #include "gui/MainWindow.hpp"
+#include "gui/PacketsConfigWindow.hpp"
 #include "gui/RunNameAndPathWindow.hpp"
 #include "gui/StartWindow.hpp"
 #include "utils/ErrorCode.hpp"
@@ -22,6 +23,7 @@ namespace {
 
 using RunNameWindow = run_name_and_path_window::RunNameAndPathWindow;
 using DevicesWin = devices_window::DevicesWindow;
+using PacketsWin = packets_config_window::PacketsConfigWindow;
 
 QString Text(const char* text) { return QString::fromUtf8(text); }
 
@@ -46,6 +48,8 @@ WindowController::WindowController(main_window::MainWindow* main_window,
             &WindowController::OnOpenRunRequested);
     connect(main_window_, &main_window::MainWindow::DevicesRequested, this,
             &WindowController::OnDevicesRequested);
+    connect(main_window_, &main_window::MainWindow::PacketsRequested, this,
+            &WindowController::OnPacketsRequested);
   }
 }
 
@@ -187,6 +191,22 @@ stfuzz::utils::ErrorCode WindowController::OpenDevicesWindow() {
   return result;
 }
 
+stfuzz::utils::ErrorCode WindowController::OpenPacketsConfigWindow() {
+  auto* window = new PacketsWin;
+  window->SetPacketsText(packets_text_);
+  connect(window, &PacketsWin::CancelRequested, this,
+          &WindowController::OnPacketsPreviousRequested);
+  connect(window, &PacketsWin::DoneRequested, this,
+          &WindowController::OnPacketsDone);
+  connect(window, &PacketsWin::OpenMainWindowRequested, this,
+          &WindowController::OnOpenMainWindowRequested);
+
+  const stfuzz::utils::ErrorCode result = ShowWindow(window);
+  if (!stfuzz::utils::IsOk(result)) {
+    delete window;
+  }
+  return result;
+}
 void WindowController::UpdateRunStatus() {
   if (main_window_ == nullptr || !main_window_->run_loaded()) {
     return;
@@ -194,6 +214,8 @@ void WindowController::UpdateRunStatus() {
   QString message = Text("Connect the Injector and DUT to start.");
   if (!devices_continued_) {
     message = Text("Configure the devices to continue.");
+  } else if (packets_text_.isEmpty()) {
+    message = Text("Configure the packets to continue.");
   }
   main_window_->SetRunStatus(Text("Not started"), message);
 }
@@ -209,13 +231,34 @@ void WindowController::OnDevicesContinued() {
                                main_window::StepState::kDone);
     main_window_->SetStepState(main_window::Step::kNetworkSettings,
                                main_window::StepState::kDone);
+    if (packets_text_.isEmpty()) {
+      main_window_->SetStepState(main_window::Step::kPacketsConfiguration,
+                                 main_window::StepState::kNotDone);
+    }
   }
   devices_continued_ = true;
   UpdateRunStatus();
-  // TODO(ahmed): Open the Packets window here once it is added.
-  static_cast<void>(OpenMainWindow());
+  static_cast<void>(OpenPacketsConfigWindow());
 }
 
+void WindowController::OnPacketsRequested() {
+  static_cast<void>(OpenPacketsConfigWindow());
+}
+
+void WindowController::OnPacketsPreviousRequested() {
+  static_cast<void>(OpenDevicesWindow());
+}
+
+void WindowController::OnPacketsDone(const QString& packets_text) {
+  packets_text_ = packets_text;
+  if (main_window_ != nullptr) {
+    main_window_->SetStepState(main_window::Step::kPacketsConfiguration,
+                               main_window::StepState::kDone);
+  }
+  UpdateRunStatus();
+  // TODO(ahmed): Open the Preview window here once it is added.
+  static_cast<void>(OpenMainWindow());
+}
 void WindowController::OnDevicesRequested() {
   static_cast<void>(OpenDevicesWindow());
 }
@@ -242,6 +285,7 @@ void WindowController::OnExitRunRequested() {
   // TODO(ahmed): Save or delete the run once there is a backend.
   run_name_.clear();
   run_folder_.clear();
+  packets_text_.clear();
   devices_continued_ = false;
   if (main_window_ != nullptr) {
     main_window_->SetRunLoaded(false);

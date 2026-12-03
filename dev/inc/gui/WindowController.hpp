@@ -28,6 +28,8 @@ class WindowController : public QObject {
 
   [[nodiscard]] stfuzz::utils::ErrorCode OpenDevicesWindow();
 
+  [[nodiscard]] stfuzz::utils::ErrorCode OpenPacketsConfigWindow();
+
   [[nodiscard]] stfuzz::utils::ErrorCode OpenMainWindow();
 
   QWidget* main_window() const { return main_window_; }
@@ -40,6 +42,9 @@ class WindowController : public QObject {
   void OnDevicesPreviousRequested();
   void OnDevicesRequested();
   void OnDevicesContinued();
+  void OnPacketsRequested();
+  void OnPacketsPreviousRequested();
+  void OnPacketsDone(const QString& packets_text);
   void OnExitRunRequested();
   void OnOpenMainWindowRequested();
   void UpdateRunStatus();
@@ -48,6 +53,7 @@ class WindowController : public QObject {
   QDialog* current_window_ = nullptr;
   QString run_name_;
   QString run_folder_;
+  QString packets_text_;
   bool devices_continued_ = false;
 };
 
