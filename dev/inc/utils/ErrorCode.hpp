@@ -49,6 +49,13 @@ enum class ErrorCode : uint8_t {
   kHandshakeFailed,
   kWriteFailed,
   kReadFailed,
+
+  // Utils: SerDes (230 - 249)
+  kInvalidFormat = 230,
+  kMissingArgument,
+  kUnusedArgument,
+  kMismatch,
+  kKeyNotFound,
 };
 
 constexpr bool IsOk(ErrorCode code) noexcept { return code == ErrorCode::kOk; }
