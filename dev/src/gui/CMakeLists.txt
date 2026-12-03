@@ -1,7 +1,9 @@
 add_library(stfuzz_gui STATIC
+  MainWindow.cpp
   WindowController.cpp
   FramedDialog.cpp
   GuiStyle.cpp
+  ${STFUZZ_INC}/gui/MainWindow.hpp
   ${STFUZZ_INC}/gui/WindowController.hpp
   ${STFUZZ_INC}/gui/FramedDialog.hpp
   ${STFUZZ_INC}/gui/GuiStyle.hpp
