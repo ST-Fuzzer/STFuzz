@@ -256,9 +256,9 @@ utils::ErrorCode ConfigurePort(void* handle_ptr, uint32_t baud_rate) {
 namespace fs = std::filesystem;
 
 void* ToHandle(int fd) {
-  // NOLINTNEXTLINE(performance-no-int-to-ptr): opaque handle shared with the
-  // Windows HANDLE path
+  // NOLINTBEGIN(performance-no-int-to-ptr)
   return reinterpret_cast<void*>(static_cast<std::intptr_t>(fd) + 1);
+  // NOLINTEND(performance-no-int-to-ptr)
 }
 
 int ToFd(void* handle) {
@@ -287,7 +287,7 @@ utils::ErrorCode MapBaudRate(uint32_t baud, speed_t* speed) {
       {3000000, B3000000},
       {4000000, B4000000},
   }};
-  const auto it =
+  const auto* const it =
       std::find_if(kTable.begin(), kTable.end(),
                    [baud](const Entry& entry) { return entry.rate == baud; });
   if (it == kTable.end()) {
