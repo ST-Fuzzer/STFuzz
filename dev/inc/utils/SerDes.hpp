@@ -1,8 +1,11 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <unordered_map>
 #include <utility>
 
 #include "utils/ErrorCode.hpp"
@@ -26,7 +29,7 @@ class SerDes {
     const std::array<std::string_view, sizeof...(Args)> params{
         std::string_view(args)...};
     std::string text;
-    size_t next = 0;
+    std::size_t next = 0;
 
     while (true) {
       std::string literal;
@@ -38,7 +41,7 @@ class SerDes {
         break;
       }
 
-      const size_t close = fmt.find('>');
+      const std::size_t close = fmt.find('>');
       if (close == std::string_view::npos) {
         return stfuzz::utils::ErrorCode::kInvalidFormat;
       }
@@ -69,7 +72,7 @@ class SerDes {
     }
 
     const std::array<std::string*, sizeof...(Outs)> slots{&outs...};
-    size_t next = 0;
+    std::size_t next = 0;
 
     while (true) {
       std::string literal;
@@ -85,7 +88,7 @@ class SerDes {
         break;
       }
 
-      const size_t close = fmt.find('>');
+      const std::size_t close = fmt.find('>');
       if (close == std::string_view::npos) {
         return stfuzz::utils::ErrorCode::kInvalidFormat;
       }
@@ -100,7 +103,7 @@ class SerDes {
         return stfuzz::utils::ErrorCode::kInvalidFormat;
       }
 
-      size_t end = text.size();
+      std::size_t end = text.size();
       if (!following.empty()) {
         end = text.find(following);
         if (end == std::string_view::npos) {
@@ -128,13 +131,24 @@ class SerDes {
   [[nodiscard]] static stfuzz::utils::ErrorCode Find(std::string_view& fmt,
                                                      const Table& table,
                                                      std::string_view key) {
-    for (const auto& entry : table) {
-      if (entry.key == key) {
-        fmt = entry.value;
-        return stfuzz::utils::ErrorCode::kOk;
+    if constexpr (std::is_same_v<
+                      std::decay_t<Table>,
+                      std::unordered_map<std::string, std::string>>) {
+      const auto it = table.find(std::string(key));
+      if (it == table.end()) {
+        return stfuzz::utils::ErrorCode::kKeyNotFound;
       }
+      fmt = it->second;
+      return stfuzz::utils::ErrorCode::kOk;
+    } else {
+      for (const auto& entry : table) {
+        if (entry.key == key) {
+          fmt = entry.value;
+          return stfuzz::utils::ErrorCode::kOk;
+        }
+      }
+      return stfuzz::utils::ErrorCode::kKeyNotFound;
     }
-    return stfuzz::utils::ErrorCode::kKeyNotFound;
   }
 
   static bool TakeLiteral(std::string_view& fmt, std::string& out) {
