@@ -532,8 +532,7 @@ utils::ErrorCode DeviceManager::AcquireLink(DeviceRole role,
 
   PortEntry& entry = port->second;
   if (entry.applied_baud != rate) {
-    const utils::ErrorCode result =
-        ConfigurePort(entry.handle, rate);
+    const utils::ErrorCode result = ConfigurePort(entry.handle, rate);
     if (!utils::IsOk(result)) {
       return result;
     }
