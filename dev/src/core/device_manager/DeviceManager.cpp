@@ -256,7 +256,8 @@ utils::ErrorCode ConfigurePort(void* handle_ptr, uint32_t baud_rate) {
 namespace fs = std::filesystem;
 
 void* ToHandle(int fd) {
-  // NOLINTNEXTLINE(performance-no-int-to-ptr): opaque handle shared with the Windows HANDLE path
+  // NOLINTNEXTLINE(performance-no-int-to-ptr): opaque handle shared with the
+  // Windows HANDLE path
   return reinterpret_cast<void*>(static_cast<std::intptr_t>(fd) + 1);
 }
 
@@ -270,11 +271,21 @@ utils::ErrorCode MapBaudRate(uint32_t baud, speed_t* speed) {
     speed_t constant;
   };
   static constexpr std::array<Entry, 15> kTable{{
-      {1200, B1200},       {2400, B2400},       {4800, B4800},
-      {9600, B9600},       {19200, B19200},     {38400, B38400},
-      {57600, B57600},     {115200, B115200},   {230400, B230400},
-      {460800, B460800},   {921600, B921600},   {1000000, B1000000},
-      {2000000, B2000000}, {3000000, B3000000}, {4000000, B4000000},
+      {1200, B1200},
+      {2400, B2400},
+      {4800, B4800},
+      {9600, B9600},
+      {19200, B19200},
+      {38400, B38400},
+      {57600, B57600},
+      {115200, B115200},
+      {230400, B230400},
+      {460800, B460800},
+      {921600, B921600},
+      {1000000, B1000000},
+      {2000000, B2000000},
+      {3000000, B3000000},
+      {4000000, B4000000},
   }};
   const auto it =
       std::find_if(kTable.begin(), kTable.end(),
