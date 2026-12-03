@@ -43,6 +43,10 @@ class DeviceManager {
   [[nodiscard]] utils::ErrorCode ClosePort(const std::string& port_name);
   [[nodiscard]] utils::ErrorCode Subscribe(IDeviceSubscriber* subscriber);
   void Unsubscribe(IDeviceSubscriber* subscriber);
+  [[nodiscard]] static utils::ErrorCode SendFrame(void* handle,
+                                                  const std::string& frame);
+  [[nodiscard]] static utils::ErrorCode ReceiveFrame(void* handle,
+                                                     std::string* frame);
 
  private:
   struct PortEntry {
