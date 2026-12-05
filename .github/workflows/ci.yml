@@ -5,8 +5,52 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
+  # Adds a "Run workflow" button: run CI by hand on any branch.
+  workflow_dispatch:
+
+# When a new commit is pushed to a PR, cancel the older run of that PR.
+# Runs on main/develop and manual runs are never cancelled.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Decides whether a pull request changes only documentation.
+  # Only the build, test and tidy jobs are skipped for docs-only PRs.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect docs-only changes
+        id: detect
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "Not a pull request: run everything."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # On a pull request the checkout is a merge commit.
+          # Its first parent is the target branch, so this lists the PR's files.
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          echo "Changed files:"
+          echo "$changed"
+          code=false
+          while IFS= read -r f; do
+            case "$f" in
+              docs/*|*.md|LICENSE|.github/ISSUE_TEMPLATE/*|.github/PULL_REQUEST_TEMPLATE.md) ;;
+              *) code=true ;;
+            esac
+          done <<< "$changed"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   format:
     name: Format
     runs-on: ubuntu-latest
@@ -23,11 +67,12 @@ jobs:
       - name: Check format
         run: ./scripts/github/linux/format.sh
 
-  # ---------------------------- Windows chain ----------------------------
+  # ---------------------- Windows chain ----------------------
 
   build-windows:
     name: Build (Windows)
-    needs: format
+    needs: [changes, format]
+    if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: windows-latest
     defaults:
       run:
@@ -46,6 +91,11 @@ jobs:
           tools: 'tools_mingw1310'
           install-deps: 'true'
           cache: 'true'
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: windows
 
       - name: Build project
         run: ./scripts/github/windows/build.ps1
@@ -91,17 +141,15 @@ jobs:
       - name: Run clang-tidy
         run: ./scripts/github/windows/tidy.ps1
 
+  # One test job per OS. Qt is installed once and the four groups run as steps.
+
   tests-windows:
-    name: ${{ matrix.test }} (Windows)
+    name: Tests (Windows)
     needs: build-windows
     runs-on: windows-latest
     defaults:
       run:
         shell: pwsh
-    strategy:
-      fail-fast: false
-      matrix:
-        test: [smoke, unit, interface, integration]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -113,6 +161,7 @@ jobs:
           path: build/
 
       - name: Install Qt6 (MinGW)
+        id: qt
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.*'
@@ -123,14 +172,28 @@ jobs:
           install-deps: 'true'
           cache: 'true'
 
-      - name: Run ${{ matrix.test }} tests
-        run: ./scripts/github/windows/${{ matrix.test }}-tests.ps1
+      - name: Run smoke tests
+        if: ${{ !cancelled() && steps.qt.outcome == 'success' }}
+        run: ./scripts/github/windows/smoke-tests.ps1
 
-  # ----------------------------- Linux chain -----------------------------
+      - name: Run unit tests
+        if: ${{ !cancelled() && steps.qt.outcome == 'success' }}
+        run: ./scripts/github/windows/unit-tests.ps1
+
+      - name: Run interface tests
+        if: ${{ !cancelled() && steps.qt.outcome == 'success' }}
+        run: ./scripts/github/windows/interface-tests.ps1
+
+      - name: Run integration tests
+        if: ${{ !cancelled() && steps.qt.outcome == 'success' }}
+        run: ./scripts/github/windows/integration-tests.ps1
+
+  # ---------------------- Linux chain ----------------------
 
   build-linux:
     name: Build (Linux)
-    needs: format
+    needs: [changes, format]
+    if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -148,6 +211,11 @@ jobs:
           arch: 'linux_gcc_64'
           install-deps: 'true'
           cache: 'true'
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: linux
 
       - name: Build project
         run: ./scripts/github/linux/build.sh
@@ -193,7 +261,7 @@ jobs:
         run: ./scripts/github/linux/tidy.sh
 
   tests-linux:
-    name: ${{ matrix.test }} (Linux)
+    name: Tests (Linux)
     needs: build-linux
     runs-on: ubuntu-latest
     defaults:
@@ -201,10 +269,6 @@ jobs:
         shell: bash
     env:
       QT_QPA_PLATFORM: offscreen
-    strategy:
-      fail-fast: false
-      matrix:
-        test: [smoke, unit, interface, integration]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -219,6 +283,7 @@ jobs:
         run: find build/tests -type f -exec chmod +x {} +
 
       - name: Install Qt6
+        id: qt
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.*'
@@ -228,5 +293,18 @@ jobs:
           install-deps: 'true'
           cache: 'true'
 
-      - name: Run ${{ matrix.test }} tests
-        run: ./scripts/github/linux/${{ matrix.test }}-tests.sh
+      - name: Run smoke tests
+        if: ${{ !cancelled() && steps.qt.outcome == 'success' }}
+        run: ./scripts/github/linux/smoke-tests.sh
+
+      - name: Run unit tests
+        if: ${{ !cancelled() && steps.qt.outcome == 'success' }}
+        run: ./scripts/github/linux/unit-tests.sh
+
+      - name: Run interface tests
+        if: ${{ !cancelled() && steps.qt.outcome == 'success' }}
+        run: ./scripts/github/linux/interface-tests.sh
+
+      - name: Run integration tests
+        if: ${{ !cancelled() && steps.qt.outcome == 'success' }}
+        run: ./scripts/github/linux/integration-tests.sh
