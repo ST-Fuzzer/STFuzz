@@ -10,7 +10,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "CMake configuration failed."
 }
 
-cmake --build build --parallel $env:NUMBER_OF_PROCESSORS
+cmake --build build
 
 if ($LASTEXITCODE -ne 0) {
     throw "Build failed."
