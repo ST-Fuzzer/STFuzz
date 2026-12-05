@@ -5,6 +5,8 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
+  # Adds a "Run workflow" button: run CI by hand on any branch.
+  workflow_dispatch:
 
 jobs:
   format:
