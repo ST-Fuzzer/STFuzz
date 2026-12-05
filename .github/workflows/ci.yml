@@ -94,6 +94,11 @@ jobs:
           install-deps: 'true'
           cache: 'true'
 
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: windows
+
       - name: Build project
         id: build
         run: ./scripts/github/windows/build.ps1
@@ -150,6 +155,11 @@ jobs:
           arch: 'linux_gcc_64'
           install-deps: 'true'
           cache: 'true'
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: linux
 
       - name: Build project
         id: build
