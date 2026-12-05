@@ -1,16 +1,18 @@
 #pragma once
+
 #include <QtCore/qobject.h>
 #include <QtCore/qpointer.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qtimer.h>
 
-#include <array>
+#include <map>
 #include <memory>
 
 #include "core/adaptor/injector/InjectorConfig.hpp"
 #include "core/adaptor/injector/InjectorController.hpp"
 #include "core/campaign/CampaignManager.hpp"
 #include "core/device_manager/DeviceManager.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
 #include "gui/DevicesWindow.hpp"
 #include "gui/MainWindow.hpp"
 
@@ -34,10 +36,9 @@ class MainController : public QObject {
 
  private:
   void RefreshPorts();
-  void Connect(gui::devices_window::DeviceRole role, const QString& port,
+  void Connect(core::device_manager::DeviceRole role, const QString& port,
                int baud_rate, const QString& type);
-  void Remove(gui::devices_window::DeviceRole role);
-  void ReleaseDevice(gui::devices_window::DeviceInfo& info);
+  void Remove(core::device_manager::DeviceRole role);
   void ResetCampaign();
   bool Active() const;
   void Poll();
@@ -48,7 +49,8 @@ class MainController : public QObject {
   QPointer<gui::devices_window::DevicesWindow> window_;
   QTimer timer_;
   QString packets_text_;
-  std::array<gui::devices_window::DeviceInfo, 3> infos_;
+  std::map<core::device_manager::DeviceRole, gui::devices_window::DeviceInfo>
+      infos_;
 
   core::device_manager::DeviceManager devices_;
   std::unique_ptr<core::adaptor::injector::InjectorController> injector_;
