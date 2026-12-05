@@ -47,6 +47,8 @@ class DeviceManager {
                                                   const std::string& frame);
   [[nodiscard]] static utils::ErrorCode ReceiveFrame(void* handle,
                                                      std::string* frame);
+  [[nodiscard]] utils::ErrorCode AcquireLink(DeviceRole role,
+                                             ISerialLink** link);
 
  private:
   struct PortEntry {
@@ -55,8 +57,6 @@ class DeviceManager {
     std::unique_ptr<ISerialLink> link;
   };
 
-  [[nodiscard]] utils::ErrorCode AcquireLink(DeviceRole role,
-                                             ISerialLink** link);
   static void ReleasePort(PortEntry* entry);
   void UpdateDevice(const DeviceState& found);
   void NotifySubscribers(DeviceEvent event, const DeviceState& device);

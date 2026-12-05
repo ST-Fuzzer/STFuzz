@@ -165,10 +165,10 @@ QWidget* MakeToolbar() {
   layout->addWidget(MakeButton("New run", true, "new_run"));
   layout->addWidget(MakeButton("Open run", true, "open_run"));
   layout->addWidget(MakeSeparator());
-  layout->addWidget(MakeButton("Start", false));
-  layout->addWidget(MakeButton("Pause", false));
-  layout->addWidget(MakeButton("Resume", false));
-  layout->addWidget(MakeButton("Stop", false));
+  layout->addWidget(MakeButton("Start", false, "start"));
+  layout->addWidget(MakeButton("Pause", false, "pause"));
+  layout->addWidget(MakeButton("Resume", false, "resume"));
+  layout->addWidget(MakeButton("Stop", false, "stop"));
   layout->addWidget(MakeSeparator());
   layout->addWidget(MakeButton("Save run", false));
   layout->addWidget(MakeButton("Exit run", false, "exit_run"));
@@ -408,6 +408,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   }
   connect(findChild<QPushButton*>(Text("exit_run")), &QPushButton::clicked,
           this, &MainWindow::OnExitRunClicked);
+  connect(findChild<QPushButton*>(Text("start")), &QPushButton::clicked, this,
+          &MainWindow::StartRequested);
+  connect(findChild<QPushButton*>(Text("pause")), &QPushButton::clicked, this,
+          &MainWindow::PauseRequested);
+  connect(findChild<QPushButton*>(Text("resume")), &QPushButton::clicked, this,
+          &MainWindow::ResumeRequested);
+  connect(findChild<QPushButton*>(Text("stop")), &QPushButton::clicked, this,
+          &MainWindow::StopRequested);
   FillStatusBar(statusBar());
   resize(kWindowWidth, kWindowHeight);
 }
@@ -461,6 +469,15 @@ void MainWindow::SetRunStatus(const QString& state, const QString& message) {
     bar_state->setText(Text("State: ") + state);
   }
 }
+
+void MainWindow::SetCampaignControls(bool start, bool pause, bool resume,
+                                     bool stop) {
+  SetButtonEnabled(this, "start", start);
+  SetButtonEnabled(this, "pause", pause);
+  SetButtonEnabled(this, "resume", resume);
+  SetButtonEnabled(this, "stop", stop);
+}
+
 void MainWindow::SetStepState(Step step, StepState state) {
   const QList<QPushButton*> buttons = findChildren<QPushButton*>(Text("step"));
   const auto index = static_cast<qsizetype>(step);
