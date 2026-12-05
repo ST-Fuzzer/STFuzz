@@ -39,14 +39,6 @@ class MainWindow : public QMainWindow {
   void PacketsRequested();
   void OpenRunRequested(const QString& folder);
   void ExitRunRequested();
-  void StartRequested();   // TODO: Review
-  void PauseRequested();   // TODO: Review
-  void ResumeRequested();  // TODO: Review
-  void StopRequested();    // TODO: Review
-
- public:
-  void SetCampaignControls(bool start, bool pause, bool resume,
-                           bool stop);  // TODO: Review
 
  protected:
   void closeEvent(QCloseEvent* event) override;

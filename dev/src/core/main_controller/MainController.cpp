@@ -17,8 +17,7 @@ namespace cmp = core::campaign;
 using gui::style::Text;
 using utils::ErrorCode;
 
-constexpr const char* kVendorId =
-    "0x0483";  // TODO: your device's USB vendor id
+constexpr const char* kVendorId = "0x0483";
 constexpr int kPollMs = 200;
 constexpr int kSnifferIndex = 2;
 
