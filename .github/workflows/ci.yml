@@ -8,6 +8,12 @@ on:
   # Adds a "Run workflow" button: run CI by hand on any branch.
   workflow_dispatch:
 
+# When a new commit is pushed to a PR, cancel the older run of that PR.
+# Runs on main/develop and manual runs are never cancelled.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Decides whether a pull request changes only documentation.
   # Only the build, test and tidy jobs are skipped for docs-only PRs.
