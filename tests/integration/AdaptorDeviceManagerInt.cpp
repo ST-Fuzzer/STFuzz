@@ -47,6 +47,7 @@
 #include "core/adaptor/injector/InjectorConfig.hpp"
 #include "core/adaptor/injector/InjectorController.hpp"
 #include "core/device_manager/InjectorStm32WbSerialLink.hpp"
+#include "utils/SerDes.hpp"
 
 namespace stfuzz {
 namespace core {
@@ -65,6 +66,7 @@ using device_manager::DeviceState;
 using device_manager::InjectorStm32WbSerialLink;
 using device_manager::ISerialLink;
 using utils::ErrorCode;
+using utils::SerDes;
 
 #ifdef _WIN32
 void* BadHandle() { return INVALID_HANDLE_VALUE; }
@@ -174,7 +176,7 @@ std::string ReadSome(void* handle, std::size_t max_bytes) {
 }
 #endif
 
-class AdaptorDeviceManagerIntegrationTest : public ::testing::Test {
+class AdaptorDeviceManagerIntTest : public ::testing::Test {
  protected:
   void SetUp() override { ASSERT_TRUE(MakePipe(&read_pipe_, &write_pipe_)); }
 
@@ -215,36 +217,42 @@ class AdaptorDeviceManagerIntegrationTest : public ::testing::Test {
   void* write_pipe_ = nullptr;
 };
 
-/* 1. Downstream: InjectorController -> SerialLink -> DeviceManager -> OS Pipe
+/* 1. Downstream E2E: Config + Serialize -> Controller -> DeviceManager -> Pipe
  */
 
-TEST_F(AdaptorDeviceManagerIntegrationTest,
-       SendFlowsFromInjectorControllerThroughDeviceManagerLink) {
+TEST_F(AdaptorDeviceManagerIntTest, SendSerializedFrame) {
   ISerialLink* link = SeedInjectorPortAndAcquireLink("COM1", write_pipe_);
   ASSERT_NE(link, nullptr);
 
-  const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
+  InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
+  ASSERT_EQ(config.SetParameter("tx_fmt", "CH=<ch>;DATA=<payload>"),
+            ErrorCode::kOk);
+
+  std::string channel;
+  ASSERT_EQ(config.GetValue(channel, "default_channel"), ErrorCode::kOk);
+
+  std::string serialized_tx;
+  ASSERT_EQ(SerDes::Serialize(serialized_tx, config.Entries(), "tx_fmt",
+                              channel, "DEADBEEF"),
+            ErrorCode::kOk);
+
   InjectorController controller(config, *link);
-
-  const std::string payload = "802154_TEST_FRAME";
-  const AdaptorMessage msg{ErrorCode::kOk, payload};
-
-  EXPECT_EQ(controller.Send(msg), ErrorCode::kOk);
+  ASSERT_EQ(controller.Send({ErrorCode::kOk, serialized_tx}), ErrorCode::kOk);
 
   constexpr std::size_t kBufferSize = 256;
-  const std::string wire_data = ReadSome(read_pipe_, kBufferSize);
-  EXPECT_FALSE(wire_data.empty());
-  EXPECT_NE(wire_data.find(payload), std::string::npos);
+  EXPECT_EQ(ReadSome(read_pipe_, kBufferSize), "CH=15;DATA=DEADBEEF");
 }
 
-/* 2. Upstream: OS Pipe -> DeviceManager -> SerialLink -> InjectorController */
+/* 2. Upstream E2E: Pipe -> DeviceManager -> Controller -> Deserialize */
 
-TEST_F(AdaptorDeviceManagerIntegrationTest,
-       ReceiveFlowsFromDeviceManagerLinkToInjectorMessageHandler) {
+TEST_F(AdaptorDeviceManagerIntTest, ReceiveDeserializedFrame) {
   ISerialLink* link = SeedInjectorPortAndAcquireLink("COM1", read_pipe_);
   ASSERT_NE(link, nullptr);
 
-  const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
+  InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
+  ASSERT_EQ(config.SetParameter("rx_fmt", "ACK:<status>:<seq>"),
+            ErrorCode::kOk);
+
   InjectorController controller(config, *link);
 
   std::vector<AdaptorMessage> received;
@@ -253,22 +261,27 @@ TEST_F(AdaptorDeviceManagerIntegrationTest,
           [&received](const AdaptorMessage& msg) { received.push_back(msg); }),
       ErrorCode::kOk);
 
-  const std::string incoming_frame = "INJECTOR_ACK";
-  ASSERT_TRUE(WriteAll(write_pipe_, incoming_frame));
+  ASSERT_TRUE(WriteAll(write_pipe_, "ACK:OK:42"));
 
-  std::string raw_frame;
-  ASSERT_EQ(link->Receive(DeviceRole::kInjector, &raw_frame), ErrorCode::kOk);
-  EXPECT_EQ(raw_frame, incoming_frame);
+  std::string raw_rx;
+  ASSERT_EQ(link->Receive(DeviceRole::kInjector, &raw_rx), ErrorCode::kOk);
 
   ASSERT_EQ(received.size(), 1U);
-  EXPECT_EQ(received[0].data, adaptor::AdaptorPayload{incoming_frame});
+  ASSERT_TRUE(std::holds_alternative<std::string>(received[0].data));
+
+  std::string parsed_status;
+  std::string parsed_seq;
+  ASSERT_EQ(SerDes::Deserialize(config.Entries(), "rx_fmt",
+                                std::get<std::string>(received[0].data),
+                                parsed_status, parsed_seq),
+            ErrorCode::kOk);
+  EXPECT_EQ(parsed_status, "OK");
+  EXPECT_EQ(parsed_seq, "42");
 }
 
-/* 3. Error Propagation: OS Handle Failure -> SerialLink -> InjectorController
- */
+/* 3. Error Propagation: OS Write Failure -> SerialLink -> InjectorController */
 
-TEST_F(AdaptorDeviceManagerIntegrationTest,
-       SendPropagatesWriteFailureFromUnderlyingPort) {
+TEST_F(AdaptorDeviceManagerIntTest, SendPropagatesWriteError) {
   void* bad_handle = BadHandle();
   ISerialLink* link = SeedInjectorPortAndAcquireLink("COM1", bad_handle);
   ASSERT_NE(link, nullptr);
