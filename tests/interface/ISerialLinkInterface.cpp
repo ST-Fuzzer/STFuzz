@@ -194,15 +194,6 @@ class SelfUnsubscribingSubscriber : public ISerialLinkSubscriber {
   ISerialLink* link_;
 };
 
-// Default factory for ISerialLink implementations.
-// Specialize this trait if a future link needs extra constructor arguments.
-template <typename LinkType>
-struct SerialLinkTraits {
-  static std::unique_ptr<ISerialLink> Create(void* handle) {
-    return std::make_unique<LinkType>(handle);
-  }
-};
-
 template <typename LinkType>
 class SerialLinkContractTest : public ::testing::Test {
  protected:
@@ -214,7 +205,7 @@ class SerialLinkContractTest : public ::testing::Test {
   }
 
   std::unique_ptr<ISerialLink> CreateLink(void* handle) {
-    return SerialLinkTraits<LinkType>::Create(handle);
+    return std::make_unique<LinkType>(handle);
   }
 
   void* read_pipe_ = nullptr;
