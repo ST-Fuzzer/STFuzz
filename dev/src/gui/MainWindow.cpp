@@ -1,12 +1,16 @@
 #include "gui/MainWindow.hpp"
 
+#include <QtCore/qbytearray.h>
 #include <QtCore/qcontainerfwd.h>
 #include <QtCore/qdatetime.h>
 #include <QtCore/qglobal.h>
 #include <QtCore/qlist.h>
+#include <QtCore/qlocale.h>
 #include <QtCore/qnamespace.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qstringlist.h>
+#include <QtGui/qbrush.h>
+#include <QtGui/qcolor.h>
 #include <QtGui/qevent.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qcombobox.h>
@@ -23,6 +27,8 @@
 #include <QtWidgets/qtreewidget.h>
 #include <QtWidgets/qwidget.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 
@@ -34,9 +40,12 @@ namespace main_window {
 
 namespace {
 
+using style::Dash;
 using style::kBlue;
+using style::kErrorLineColor;
 using style::kGreen;
 using style::kGrey;
+using style::kPink;
 using style::MakeLabel;
 using style::Text;
 using style::Texts;
@@ -50,13 +59,21 @@ constexpr int kStepHeight = 40;
 constexpr int kStepPadding = 10;
 constexpr int kStepSpacing = 8;
 constexpr int kStepDotSize = 10;
+constexpr int kPercentMax = 100;
+constexpr int kHexBase = 16;
+constexpr int kHexDigits = 2;
+constexpr qsizetype kSummaryBytes = 8;
 
 enum class SaveChoice : std::uint8_t { kSave, kDontSave, kCancel };
 
-SaveChoice AskSaveRun(QWidget* parent) {
-  QMessageBox box(QMessageBox::Question, Text("Exit run"),
-                  Text("Save this run? If you don\u2019t save, the run and "
-                       "its results will be deleted."),
+SaveChoice AskSaveRun(QWidget* parent, bool running) {
+  QString message = Text(
+      "Save this run? If you don\u2019t save, the run and "
+      "its results will be deleted.");
+  if (running) {
+    message += Text("\n\nThe run is running. It will be stopped.");
+  }
+  QMessageBox box(QMessageBox::Question, Text("Exit run"), message,
                   QMessageBox::NoButton, parent);
   QPushButton* save = box.addButton(Text("Save"), QMessageBox::AcceptRole);
   QPushButton* dont_save =
@@ -77,6 +94,94 @@ void SetButtonEnabled(QWidget* owner, const char* name, bool enabled) {
   auto* button = owner->findChild<QPushButton*>(Text(name));
   if (button != nullptr) {
     button->setEnabled(enabled);
+  }
+}
+
+void SetLabelText(QWidget* owner, const char* name, const QString& text) {
+  auto* label = owner->findChild<QLabel*>(Text(name));
+  if (label != nullptr) {
+    label->setText(text);
+  }
+}
+
+QString FormatCount(std::uint64_t value) {
+  return QLocale(QLocale::English).toString(static_cast<qulonglong>(value));
+}
+
+QString ValueOrDash(const QString& value) {
+  return value.isEmpty() ? Dash() : value;
+}
+
+QString BreakablePath(QString path) {
+  path.replace(QChar(u'\\'), Text("\\\u200b"));
+  path.replace(QChar(u'/'), Text("/\u200b"));
+  return path;
+}
+
+QString EntriesText(int count) { return Text("%1 entries").arg(count); }
+
+QString NowText() { return QTime::currentTime().toString(Text("HH:mm:ss")); }
+
+QString HexText(const QByteArray& bytes, qsizetype count) {
+  QStringList parts;
+  for (qsizetype i = 0; i < count; ++i) {
+    const auto value =
+        static_cast<unsigned int>(static_cast<unsigned char>(bytes.at(i)));
+    parts.append(Text("0x") + QString::number(value, kHexBase)
+                                  .toUpper()
+                                  .rightJustified(kHexDigits, QChar(u'0')));
+  }
+  return parts.join(QChar(u' '));
+}
+
+QString PacketSummary(const QByteArray& bytes) {
+  if (bytes.isEmpty()) {
+    return Dash();
+  }
+  const qsizetype shown = std::min(kSummaryBytes, bytes.size());
+  QString text = HexText(bytes, shown);
+  if (shown < bytes.size()) {
+    text += Text(" ...");
+  }
+  return text + Text(" (%1 bytes)").arg(bytes.size());
+}
+
+QTreeWidgetItem* AddRow(QTreeWidgetItem* parent, const QString& text) {
+  auto* row = new QTreeWidgetItem(parent, QStringList{text});
+  row->setFirstColumnSpanned(true);
+  return row;
+}
+
+void AddPacket(QTreeWidgetItem* parent, const QString& title,
+               const PacketView& packet) {
+  QTreeWidgetItem* row =
+      AddRow(parent, title + Text(": ") + PacketSummary(packet.bytes));
+  if (packet.bytes.isEmpty()) {
+    return;
+  }
+  AddRow(row, Text("Bytes: ") + HexText(packet.bytes, packet.bytes.size()));
+  for (const PacketLayer& layer : packet.layers) {
+    QTreeWidgetItem* layer_row = AddRow(row, layer.name);
+    for (const PacketField& field : layer.fields) {
+      AddRow(layer_row, field.name + Text(": ") + field.value + Text(" (") +
+                            field.size + Text(")"));
+    }
+    layer_row->setExpanded(true);
+  }
+}
+
+void AddSteps(QTreeWidgetItem* test_item, const TestRecord& test) {
+  int number = 1;
+  for (const TestStep& step : test.steps) {
+    QTreeWidgetItem* step_row = AddRow(test_item, Text("Step %1").arg(number));
+    ++number;
+    AddPacket(step_row, Text("Packet sent"), step.sent);
+    if (step.has_response) {
+      AddPacket(step_row, Text("Response received"), step.response);
+    } else {
+      AddRow(step_row, Text("Response received: No response"));
+    }
+    step_row->setExpanded(true);
   }
 }
 
@@ -102,9 +207,10 @@ QComboBox* MakeVerbosity(std::initializer_list<const char*> items) {
   return combo;
 }
 
-QTreeWidget* MakeTree(const QStringList& headers,
+QTreeWidget* MakeTree(const char* object_name, const QStringList& headers,
                       const QList<QStringList>& rows) {
   auto* tree = new QTreeWidget;
+  tree->setObjectName(Text(object_name));
   tree->setHeaderLabels(headers);
   tree->setRootIsDecorated(false);
   for (const QStringList& row : rows) {
@@ -141,17 +247,25 @@ QFrame* MakePanel(const char* title, QWidget* body,
 }
 
 QWidget* MakeKeyValueBody(const QStringList& keys,
+                          const QStringList& value_names,
                           Qt::AlignmentFlag value_alignment) {
   auto* body = new QWidget;
   auto* grid = new QGridLayout(body);
   grid->setContentsMargins(kMargin, kMargin, kMargin, kMargin);
   grid->setColumnStretch(1, 1);
   int row = 0;
-  for (const QString& key : keys) {
-    auto* key_label = new QLabel(key);
+  for (qsizetype i = 0; i < keys.size(); ++i) {
+    auto* key_label = new QLabel(keys.at(i));
     key_label->setObjectName(Text("muted"));
     grid->addWidget(key_label, row, 0);
-    grid->addWidget(new QLabel(Text("\u2014")), row, 1, value_alignment);
+    auto* value_label = new QLabel(Dash());
+    value_label->setObjectName(value_names.at(i));
+    if (value_alignment == Qt::AlignLeft) {
+      value_label->setWordWrap(true);
+      grid->addWidget(value_label, row, 1);
+    } else {
+      grid->addWidget(value_label, row, 1, value_alignment);
+    }
     ++row;
   }
   grid->setRowStretch(row, 1);
@@ -165,12 +279,12 @@ QWidget* MakeToolbar() {
   layout->addWidget(MakeButton("New run", true, "new_run"));
   layout->addWidget(MakeButton("Open run", true, "open_run"));
   layout->addWidget(MakeSeparator());
-  layout->addWidget(MakeButton("Start", false));
-  layout->addWidget(MakeButton("Pause", false));
-  layout->addWidget(MakeButton("Resume", false));
-  layout->addWidget(MakeButton("Stop", false));
+  layout->addWidget(MakeButton("Start", false, "start"));
+  layout->addWidget(MakeButton("Pause", false, "pause"));
+  layout->addWidget(MakeButton("Resume", false, "resume"));
+  layout->addWidget(MakeButton("Stop", false, "stop"));
   layout->addWidget(MakeSeparator());
-  layout->addWidget(MakeButton("Save run", false));
+  layout->addWidget(MakeButton("Save run", false, "save_run"));
   layout->addWidget(MakeButton("Exit run", false, "exit_run"));
   layout->addStretch();
   layout->addWidget(
@@ -268,34 +382,30 @@ QWidget* MakeLeftColumn() {
   layout->setSpacing(kMargin);
 
   QList<QStringList> devices;
-  devices.append(Texts({"Injector", "Not selected", "\u2014", "\u2014"}));
-  devices.append(Texts({"DUT", "Not selected", "\u2014", "\u2014"}));
-  devices.append(Texts({"Sniffer", "Not used", "\u2014", "\u2014"}));
-  QTreeWidget* devices_tree =
-      MakeTree(Texts({"Role", "Port", "Link", "Health"}), devices);
+  devices.append(Texts({"Injector", "\u2014", "Not selected", "\u2014"}));
+  devices.append(Texts({"DUT", "\u2014", "Not selected", "\u2014"}));
+  devices.append(Texts({"Sniffer", "\u2014", "Not used", "\u2014"}));
+  QTreeWidget* devices_tree = MakeTree(
+      "devices_tree", Texts({"Role", "Port", "Link", "Health"}), devices);
   devices_tree->header()->setSectionResizeMode(QHeaderView::Stretch);
   devices_tree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   devices_tree->setFixedHeight(kDevicesTreeHeight);
   layout->addWidget(MakePanel("Devices and health", devices_tree));
 
-  layout->addWidget(MakePanel("Results", MakeKeyValueBody(Texts({
-                                                              "Tests done",
-                                                              "Responses",
-                                                              "Errors",
-                                                              "Timeouts",
-                                                              "Crashes",
-                                                          }),
-                                                          Qt::AlignRight)));
+  const QStringList result_keys =
+      Texts({"Tests done", "Responses", "Errors", "Timeouts", "Crashes"});
+  const QStringList result_names =
+      Texts({"res_done", "res_responses", "res_errors", "res_timeouts",
+             "res_crashes"});
+  layout->addWidget(MakePanel(
+      "Results", MakeKeyValueBody(result_keys, result_names, Qt::AlignRight)));
 
+  const QStringList run_keys = Texts({"Name", "Folder", "Protocol and layer",
+                                      "Packets configuration", "Elapsed"});
+  const QStringList run_names = Texts(
+      {"run_name", "run_folder", "run_protocol", "run_packets", "run_elapsed"});
   layout->addWidget(
-      MakePanel("Run", MakeKeyValueBody(Texts({
-                                            "Name",
-                                            "Folder",
-                                            "Protocol and layer",
-                                            "Packets configuration",
-                                            "Elapsed",
-                                        }),
-                                        Qt::AlignLeft)),
+      MakePanel("Run", MakeKeyValueBody(run_keys, run_names, Qt::AlignLeft)),
       1);
   return column;
 }
@@ -305,11 +415,12 @@ QWidget* MakeProgressPanel() {
   auto* layout = new QHBoxLayout(body);
   layout->setContentsMargins(kMargin, kMargin, kMargin, kMargin);
   auto* bar = new QProgressBar;
-  bar->setRange(0, 100);
+  bar->setObjectName(Text("progress_bar"));
+  bar->setRange(0, kPercentMax);
   bar->setValue(0);
   bar->setTextVisible(false);
   layout->addWidget(bar, 1);
-  layout->addWidget(MakeLabel("No run", "muted"));
+  layout->addWidget(MakeLabel("No run", "progress_label"));
   return MakePanel("Progress", body);
 }
 
@@ -317,9 +428,12 @@ QWidget* MakeRunLogPanel() {
   auto* body = new QWidget;
   auto* grid = new QGridLayout(body);
   grid->setContentsMargins(0, 0, 0, 0);
-  grid->addWidget(
-      MakeTree(Texts({"Time", "Test number", "Status", "Elapsed"}), {}), 0, 0);
-  auto* empty = MakeLabel("No tests yet.", "muted");
+  QTreeWidget* run_tree =
+      MakeTree("run_tree", Texts({"Time", "Test number", "Status"}), {});
+  run_tree->setRootIsDecorated(true);
+  run_tree->setExpandsOnDoubleClick(false);
+  grid->addWidget(run_tree, 0, 0);
+  auto* empty = MakeLabel("No tests yet.", "run_log_empty");
   empty->setAttribute(Qt::WA_TransparentForMouseEvents);
   grid->addWidget(empty, 0, 0, Qt::AlignCenter);
 
@@ -327,23 +441,25 @@ QWidget* MakeRunLogPanel() {
                    {
                        MakeLabel("Verbosity", ""),
                        MakeVerbosity({"All tests", "Problems only"}),
-                       MakeLabel("0 entries", ""),
+                       MakeLabel("0 entries", "run_log_count"),
                    });
 }
 
 QWidget* MakeEventLogPanel() {
-  const QString now = QTime::currentTime().toString(Text("HH:mm:ss"));
+  const QString now = NowText();
   QList<QStringList> events;
   events.append({now, Text("INFO"), Text("App"), Text("Application started")});
   events.append({now, Text("INFO"), Text("App"), Text("Session ready")});
 
   return MakePanel(
       "Event log",
-      MakeTree(Texts({"Time", "Level", "Source", "Message"}), events), {},
+      MakeTree("event_tree", Texts({"Time", "Level", "Source", "Message"}),
+               events),
+      {},
       {
           MakeLabel("Verbosity", ""),
           MakeVerbosity({"All events", "Problems only"}),
-          MakeLabel("2 entries", ""),
+          MakeLabel("2 entries", "event_log_count"),
       });
 }
 
@@ -361,9 +477,9 @@ QWidget* MakeRightColumn() {
 void FillStatusBar(QStatusBar* bar) {
   bar->setSizeGripEnabled(false);
   bar->addWidget(MakeLabel("State: No run", "status_state"));
-  bar->addWidget(MakeLabel("Elapsed: \u2014", ""));
-  bar->addWidget(MakeLabel("Rate: \u2014", ""));
-  bar->addPermanentWidget(MakeLabel("Run: \u2014", ""));
+  bar->addWidget(MakeLabel("Elapsed: \u2014", "status_elapsed"));
+  bar->addWidget(MakeLabel("Rate: \u2014", "status_rate"));
+  bar->addPermanentWidget(MakeLabel("Run: \u2014", "status_run"));
 }
 
 }  // namespace
@@ -406,8 +522,28 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
               &MainWindow::PacketsRequested);
     }
   }
+  connect(findChild<QPushButton*>(Text("start")), &QPushButton::clicked, this,
+          &MainWindow::StartRequested);
+  connect(findChild<QPushButton*>(Text("pause")), &QPushButton::clicked, this,
+          &MainWindow::PauseRequested);
+  connect(findChild<QPushButton*>(Text("resume")), &QPushButton::clicked, this,
+          &MainWindow::ResumeRequested);
+  connect(findChild<QPushButton*>(Text("stop")), &QPushButton::clicked, this,
+          &MainWindow::StopRequested);
   connect(findChild<QPushButton*>(Text("exit_run")), &QPushButton::clicked,
           this, &MainWindow::OnExitRunClicked);
+  auto* run_tree = findChild<QTreeWidget*>(Text("run_tree"));
+  if (run_tree != nullptr) {
+    connect(run_tree, &QTreeWidget::itemExpanded, this,
+            &MainWindow::OnRunItemExpanded);
+    connect(
+        run_tree, &QTreeWidget::itemClicked, this, [](QTreeWidgetItem* item) {
+          if (item->childCount() > 0 ||
+              item->childIndicatorPolicy() == QTreeWidgetItem::ShowIndicator) {
+            item->setExpanded(!item->isExpanded());
+          }
+        });
+  }
   FillStatusBar(statusBar());
   resize(kWindowWidth, kWindowHeight);
 }
@@ -417,12 +553,12 @@ void MainWindow::SetRunLoaded(bool loaded) {
   SetButtonEnabled(this, "new_run", !loaded);
   SetButtonEnabled(this, "open_run", !loaded);
   SetButtonEnabled(this, "exit_run", loaded);
-  if (!loaded) {
-    SetRunStatus(Text("No run"), Text("Create or open a run to continue."));
-  }
   if (loaded) {
     return;
   }
+  SetRunStatus(Text("No run"), Text("Create or open a run to continue."));
+  SetCampaignControls(false, false, false, false);
+  ResetPanels();
   SetStepState(Step::kRunNameAndPath, StepState::kNotDone);
   SetStepState(Step::kDevices, StepState::kLocked);
   SetStepState(Step::kProtocolAndLayer, StepState::kLocked);
@@ -432,7 +568,7 @@ void MainWindow::SetRunLoaded(bool loaded) {
 
 void MainWindow::closeEvent(QCloseEvent* event) {
   if (run_loaded_) {
-    if (AskSaveRun(this) == SaveChoice::kCancel) {
+    if (AskSaveRun(this, running_) == SaveChoice::kCancel) {
       event->ignore();
       return;
     }
@@ -442,7 +578,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
 }
 
 void MainWindow::OnExitRunClicked() {
-  if (AskSaveRun(this) != SaveChoice::kCancel) {
+  if (AskSaveRun(this, running_) != SaveChoice::kCancel) {
     emit ExitRunRequested();
   }
 }
@@ -461,15 +597,185 @@ void MainWindow::SetRunStatus(const QString& state, const QString& message) {
     bar_state->setText(Text("State: ") + state);
   }
 }
+
+void MainWindow::SetCampaignControls(bool can_start, bool can_pause,
+                                     bool can_resume, bool can_stop) {
+  SetButtonEnabled(this, "start", can_start);
+  SetButtonEnabled(this, "pause", can_pause);
+  SetButtonEnabled(this, "resume", can_resume);
+  SetButtonEnabled(this, "stop", can_stop);
+  running_ = can_pause;
+  campaign_active_ = can_stop;
+  ApplyStepEnabled(Step::kProtocolAndLayer);
+  ApplyStepEnabled(Step::kPacketsConfiguration);
+}
+
+void MainWindow::SetProgress(std::uint64_t done, std::uint64_t total) {
+  auto* bar = findChild<QProgressBar*>(Text("progress_bar"));
+  if (bar == nullptr) {
+    return;
+  }
+  if (total == 0) {
+    bar->setValue(0);
+    SetLabelText(this, "progress_label", Text("No run"));
+    return;
+  }
+  const double percent =
+      100.0 * static_cast<double>(done) / static_cast<double>(total);
+  bar->setValue(static_cast<int>(std::min(percent, 100.0)));
+  SetLabelText(this, "progress_label",
+               Text("%1 / %2 tests (%3%)")
+                   .arg(FormatCount(done))
+                   .arg(FormatCount(total))
+                   .arg(percent, 0, 'f', 1));
+}
+
+void MainWindow::SetResults(const Results& results) {
+  SetLabelText(this, "res_done", FormatCount(results.done));
+  SetLabelText(this, "res_responses", FormatCount(results.responses));
+  SetLabelText(this, "res_errors", FormatCount(results.errors));
+  SetLabelText(this, "res_timeouts", FormatCount(results.timeouts));
+  SetLabelText(this, "res_crashes", FormatCount(results.crashes));
+}
+
+void MainWindow::SetRunInfo(const RunInfo& info) {
+  SetLabelText(this, "run_name", ValueOrDash(info.name));
+  SetLabelText(this, "run_folder", ValueOrDash(BreakablePath(info.folder)));
+  SetLabelText(this, "run_protocol", ValueOrDash(info.protocol_and_layer));
+  SetLabelText(this, "run_packets", ValueOrDash(info.packets_configuration));
+  SetLabelText(this, "status_run", Text("Run: ") + ValueOrDash(info.name));
+}
+
+void MainWindow::SetTiming(const QString& elapsed, const QString& rate) {
+  SetLabelText(this, "run_elapsed", ValueOrDash(elapsed));
+  SetLabelText(this, "status_elapsed",
+               Text("Elapsed: ") + ValueOrDash(elapsed));
+  SetLabelText(this, "status_rate", Text("Rate: ") + ValueOrDash(rate));
+}
+
+void MainWindow::SetDevice(DeviceRole role, const QString& port,
+                           const QString& link, const QString& health) {
+  auto* tree = findChild<QTreeWidget*>(Text("devices_tree"));
+  if (tree == nullptr) {
+    return;
+  }
+  QTreeWidgetItem* item = tree->topLevelItem(static_cast<int>(role));
+  if (item == nullptr) {
+    return;
+  }
+  item->setText(1, ValueOrDash(port));
+  item->setText(2, ValueOrDash(link));
+  item->setText(3, ValueOrDash(health));
+}
+
+void MainWindow::AppendTest(const QString& test_number, const QString& status) {
+  TestRecord test;
+  test.number = test_number;
+  test.status = status;
+  AppendTest(test);
+}
+
+void MainWindow::AppendTest(const TestRecord& test) {
+  auto* tree = findChild<QTreeWidget*>(Text("run_tree"));
+  if (tree == nullptr) {
+    return;
+  }
+  auto* item =
+      new QTreeWidgetItem(QStringList{NowText(), test.number, test.status});
+  item->setData(0, Qt::UserRole, static_cast<qulonglong>(tests_.size()));
+  if (!test.steps.isEmpty()) {
+    item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
+  }
+  tests_.push_back(test);
+  if (test.status == Text("Crashed")) {
+    for (int column = 0; column < tree->columnCount(); ++column) {
+      item->setBackground(column, QColor(Text(kErrorLineColor)));
+    }
+  }
+  tree->insertTopLevelItem(0, item);
+  SetLabelText(this, "run_log_count", EntriesText(tree->topLevelItemCount()));
+  auto* empty = findChild<QLabel*>(Text("run_log_empty"));
+  if (empty != nullptr) {
+    empty->hide();
+  }
+}
+
+void MainWindow::ClearRunLog() {
+  tests_.clear();
+  auto* tree = findChild<QTreeWidget*>(Text("run_tree"));
+  if (tree != nullptr) {
+    tree->clear();
+  }
+  SetLabelText(this, "run_log_count", EntriesText(0));
+  auto* empty = findChild<QLabel*>(Text("run_log_empty"));
+  if (empty != nullptr) {
+    empty->show();
+  }
+}
+
+void MainWindow::AppendEvent(const QString& level, const QString& source,
+                             const QString& message) {
+  auto* tree = findChild<QTreeWidget*>(Text("event_tree"));
+  if (tree == nullptr) {
+    return;
+  }
+  auto* item =
+      new QTreeWidgetItem(QStringList{NowText(), level, source, message});
+  if (level == Text("ERROR")) {
+    item->setForeground(1, QColor(Text(kPink)));
+  }
+  tree->addTopLevelItem(item);
+  tree->scrollToItem(item);
+  SetLabelText(this, "event_log_count", EntriesText(tree->topLevelItemCount()));
+}
+
 void MainWindow::SetStepState(Step step, StepState state) {
   const QList<QPushButton*> buttons = findChildren<QPushButton*>(Text("step"));
   const auto index = static_cast<qsizetype>(step);
   if (index >= buttons.size()) {
     return;
   }
-  QPushButton* button = buttons.at(index);
-  button->setEnabled(state != StepState::kLocked);
-  ApplyStepState(button, state);
+  step_states_[static_cast<std::size_t>(step)] = state;
+  ApplyStepState(buttons.at(index), state);
+  ApplyStepEnabled(step);
+}
+
+void MainWindow::ApplyStepEnabled(Step step) {
+  const QList<QPushButton*> buttons = findChildren<QPushButton*>(Text("step"));
+  const auto index = static_cast<qsizetype>(step);
+  if (index >= buttons.size()) {
+    return;
+  }
+  const bool locked =
+      step_states_[static_cast<std::size_t>(step)] == StepState::kLocked;
+  const bool blocked = running_ && (step == Step::kProtocolAndLayer ||
+                                    step == Step::kPacketsConfiguration);
+  buttons.at(index)->setEnabled(!locked && !blocked);
+}
+
+void MainWindow::ResetPanels() {
+  SetProgress(0, 0);
+  for (const char* name : {"res_done", "res_responses", "res_errors",
+                           "res_timeouts", "res_crashes"}) {
+    SetLabelText(this, name, Dash());
+  }
+  SetRunInfo(RunInfo{});
+  SetTiming(QString(), QString());
+  ClearRunLog();
+  SetDevice(DeviceRole::kInjector, QString(), Text("Not selected"), QString());
+  SetDevice(DeviceRole::kDut, QString(), Text("Not selected"), QString());
+  SetDevice(DeviceRole::kSniffer, QString(), Text("Not used"), QString());
+}
+
+void MainWindow::OnRunItemExpanded(QTreeWidgetItem* item) {
+  if (item == nullptr || item->parent() != nullptr || item->childCount() > 0) {
+    return;
+  }
+  const auto index =
+      static_cast<std::size_t>(item->data(0, Qt::UserRole).toULongLong());
+  if (index < tests_.size()) {
+    AddSteps(item, tests_[index]);
+  }
 }
 
 void MainWindow::OnOpenRunClicked() {
