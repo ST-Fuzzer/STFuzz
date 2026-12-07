@@ -12,7 +12,7 @@
 #include "core/adaptor/injector/InjectorController.hpp"
 #include "core/campaign/CampaignManager.hpp"
 #include "core/device_manager/DeviceManager.hpp"
-#include "core/device_manager/DeviceTypes.hpp"
+#include "utils/DeviceTypes.hpp"
 #include "gui/DevicesWindow.hpp"
 #include "gui/MainWindow.hpp"
 
@@ -36,9 +36,9 @@ class MainController : public QObject {
 
  private:
   void RefreshPorts();
-  void Connect(core::device_manager::DeviceRole role, const QString& port,
+  void Connect(utils::DeviceRole role, const QString& port,
                int baud_rate, const QString& type);
-  void Remove(core::device_manager::DeviceRole role);
+  void Remove(utils::DeviceRole role);
   void ResetCampaign();
   bool Active() const;
   void Poll();
@@ -49,7 +49,7 @@ class MainController : public QObject {
   QPointer<gui::devices_window::DevicesWindow> window_;
   QTimer timer_;
   QString packets_text_;
-  std::map<core::device_manager::DeviceRole, gui::devices_window::DeviceInfo>
+  std::map<utils::DeviceRole, gui::devices_window::DeviceInfo>
       infos_;
 
   core::device_manager::DeviceManager devices_;

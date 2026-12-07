@@ -9,8 +9,8 @@
 #include <vector>
 
 #include "core/device_manager/DeviceSubscriber.hpp"
-#include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
+#include "utils/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 
 #if defined(__clang__)
@@ -47,15 +47,20 @@
 #include <vector>
 
 #include "core/device_manager/DeviceSubscriber.hpp"
-#include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/InjectorStm32WbSerialLink.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
+#include "utils/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
 namespace core {
 namespace device_manager {
 namespace {
+using ::stfuzz::utils::ConnectionState;
+using ::stfuzz::utils::DeviceEvent;
+using ::stfuzz::utils::DeviceHealth;
+using ::stfuzz::utils::DeviceRole;
+using ::stfuzz::utils::DeviceState;
 using ::stfuzz::utils::ErrorCode;
 
 #ifdef _WIN32

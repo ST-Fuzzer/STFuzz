@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
-#include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkSubscriber.hpp"
+#include "utils/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
@@ -17,9 +17,9 @@ class ISerialLink {
  public:
   virtual ~ISerialLink() = default;
 
-  [[nodiscard]] virtual utils::ErrorCode Send(DeviceRole role,
+  [[nodiscard]] virtual utils::ErrorCode Send(utils::DeviceRole role,
                                               const std::string& frame) = 0;
-  [[nodiscard]] virtual utils::ErrorCode Receive(DeviceRole role,
+  [[nodiscard]] virtual utils::ErrorCode Receive(utils::DeviceRole role,
                                                  std::string* frame) {
     static_cast<void>(role);
     static_cast<void>(frame);
@@ -45,7 +45,7 @@ class ISerialLink {
   }
 
  protected:
-  void NotifyFrame(FrameDirection direction, DeviceRole role,
+  void NotifyFrame(FrameDirection direction, utils::DeviceRole role,
                    const std::string& frame) {
     std::vector<ISerialLinkSubscriber*> snapshot;
     {

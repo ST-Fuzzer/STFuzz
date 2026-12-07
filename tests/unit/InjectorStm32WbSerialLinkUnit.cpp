@@ -19,15 +19,16 @@
 #include <string>
 #include <vector>
 
-#include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
 #include "core/device_manager/SerialLinkSubscriber.hpp"
+#include "utils/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
 namespace core {
 namespace device_manager {
 namespace {
+using ::stfuzz::utils::DeviceRole;
 using ::stfuzz::utils::ErrorCode;
 
 #ifdef _WIN32

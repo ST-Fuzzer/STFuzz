@@ -3,7 +3,6 @@ add_library(stfuzz_device_manager STATIC
   InjectorStm32WbSerialLink.cpp
   ${STFUZZ_INC}/core/device_manager/DeviceManager.hpp
   ${STFUZZ_INC}/core/device_manager/DeviceSubscriber.hpp
-  ${STFUZZ_INC}/core/device_manager/DeviceTypes.hpp
   ${STFUZZ_INC}/core/device_manager/SerialLinkInterface.hpp
   ${STFUZZ_INC}/core/device_manager/InjectorStm32WbSerialLink.hpp
 )

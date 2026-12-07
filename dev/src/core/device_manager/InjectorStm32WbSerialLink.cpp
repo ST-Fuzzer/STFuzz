@@ -3,16 +3,16 @@
 #include <string>
 
 #include "core/device_manager/DeviceManager.hpp"
-#include "core/device_manager/DeviceTypes.hpp"
+#include "utils/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
 namespace core {
 namespace device_manager {
 
-utils::ErrorCode InjectorStm32WbSerialLink::Send(DeviceRole role,
+utils::ErrorCode InjectorStm32WbSerialLink::Send(utils::DeviceRole role,
                                                  const std::string& frame) {
-  if (role == DeviceRole::kNone || frame.empty()) {
+  if (role == utils::DeviceRole::kNone || frame.empty()) {
     return utils::ErrorCode::kInvalidArgument;
   }
 
@@ -24,9 +24,9 @@ utils::ErrorCode InjectorStm32WbSerialLink::Send(DeviceRole role,
   return utils::ErrorCode::kOk;
 }
 
-utils::ErrorCode InjectorStm32WbSerialLink::Receive(DeviceRole role,
+utils::ErrorCode InjectorStm32WbSerialLink::Receive(utils::DeviceRole role,
                                                     std::string* frame) {
-  if (role == DeviceRole::kNone || frame == nullptr) {
+  if (role == utils::DeviceRole::kNone || frame == nullptr) {
     return utils::ErrorCode::kInvalidArgument;
   }
 

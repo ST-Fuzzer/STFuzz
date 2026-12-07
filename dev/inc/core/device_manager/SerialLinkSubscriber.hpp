@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "core/device_manager/DeviceTypes.hpp"
+#include "utils/DeviceTypes.hpp"
 
 namespace stfuzz {
 namespace core {
@@ -17,7 +17,7 @@ class ISerialLinkSubscriber {
  public:
   virtual ~ISerialLinkSubscriber() = default;
 
-  virtual void Update(FrameDirection direction, DeviceRole role,
+  virtual void Update(FrameDirection direction, utils::DeviceRole role,
                       const std::string& frame) = 0;
 };
 

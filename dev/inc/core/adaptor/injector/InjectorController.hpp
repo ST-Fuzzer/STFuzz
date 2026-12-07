@@ -4,7 +4,7 @@
 
 #include "core/adaptor/AdaptorConfigInterface.hpp"
 #include "core/adaptor/AdaptorInterface.hpp"
-#include "core/device_manager/DeviceTypes.hpp"
+#include "utils/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
 #include "core/device_manager/SerialLinkSubscriber.hpp"
 #include "utils/ErrorCode.hpp"
@@ -28,7 +28,7 @@ class InjectorController final : public IAdaptor,
       const AdaptorMessage& message) override;
 
   void Update(device_manager::FrameDirection direction,
-              device_manager::DeviceRole role,
+              utils::DeviceRole role,
               const std::string& frame) override;
 
  private:

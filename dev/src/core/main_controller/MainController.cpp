@@ -14,8 +14,8 @@ namespace {
 namespace dev = gui::devices_window;
 namespace dm = core::device_manager;
 namespace cmp = core::campaign;
-using dm::DeviceRole;
 using gui::style::Text;
+using utils::DeviceRole;
 using utils::ErrorCode;
 
 constexpr const char* kVendorId = "0x0483";
@@ -84,18 +84,13 @@ void MainController::SetPacketsText(const QString& text) {
 }
 
 void MainController::RefreshPorts() {
-  if (Active()) {
-    Log(Text("Stop the campaign first."));
-    return;
-  }
-  ResetCampaign();
   const dm::DeviceManager::ConfigMap config{{"vendor_id", kVendorId}};
   if (!utils::IsOk(devices_.ScanPorts(config))) {
     Log(Text("Port scan failed."));
     return;
   }
   QList<dev::PortInfo> ports;
-  for (const dm::DeviceState& device : devices_.ShowDevices()) {
+  for (const utils::DeviceState& device : devices_.ShowDevices()) {
     dev::PortInfo port;
     port.name = QString::fromStdString(device.port_name);
     port.description = QString::fromStdString(device.device_name);
@@ -108,10 +103,6 @@ void MainController::RefreshPorts() {
 
 void MainController::Connect(DeviceRole role, const QString& port,
                              int baud_rate, const QString& type) {
-  if (Active()) {
-    Log(Text("Stop the campaign first."));
-    return;
-  }
   const std::string name = port.toStdString();
   ErrorCode code = devices_.SetRole(name, role);
   if (utils::IsOk(code)) {
@@ -137,10 +128,6 @@ void MainController::Connect(DeviceRole role, const QString& port,
 }
 
 void MainController::Remove(DeviceRole role) {
-  if (Active()) {
-    Log(Text("Stop the campaign first."));
-    return;
-  }
   ResetCampaign();
   dev::DeviceInfo& info = infos_[role];
   if (!info.port.isEmpty()) {
