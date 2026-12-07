@@ -1,3 +1,4 @@
+
 #include "core/main_controller/MainController.hpp"
 
 #include <string>
@@ -39,6 +40,31 @@ QString StateText(cmp::CampaignState state) {
   return Text("Not started");
 }
 
+dev::DeviceRole ToGui(DeviceRole role) {
+  switch (role) {
+    case DeviceRole::kDut:
+      return dev::DeviceRole::kDut;
+    case DeviceRole::kSniffer:
+      return dev::DeviceRole::kSniffer;
+    case DeviceRole::kInjector:
+    case DeviceRole::kNone:
+      break;
+  }
+  return dev::DeviceRole::kInjector;
+}
+
+DeviceRole ToCore(dev::DeviceRole role) {
+  switch (role) {
+    case dev::DeviceRole::kInjector:
+      return DeviceRole::kInjector;
+    case dev::DeviceRole::kDut:
+      return DeviceRole::kDut;
+    case dev::DeviceRole::kSniffer:
+      return DeviceRole::kSniffer;
+  }
+  return DeviceRole::kNone;
+}
+
 }  // namespace
 
 MainController::MainController(gui::main_window::MainWindow* main_window,
@@ -46,7 +72,7 @@ MainController::MainController(gui::main_window::MainWindow* main_window,
     : QObject(parent), main_window_(main_window) {
   for (const DeviceRole role :
        {DeviceRole::kInjector, DeviceRole::kDut, DeviceRole::kSniffer}) {
-    infos_[role].role = role;
+    infos_[role].role = ToGui(role);
   }
   infos_[DeviceRole::kSniffer].link = dev::LinkState::kNotUsed;
 
@@ -69,9 +95,12 @@ void MainController::BindDevicesWindow(dev::DevicesWindow* window) {
   connect(window, &dev::DevicesWindow::RefreshPortsRequested, this,
           &MainController::RefreshPorts);
   connect(window, &dev::DevicesWindow::ConnectRequested, this,
-          &MainController::Connect);
+          [this](dev::DeviceRole role, const QString& port, int baud_rate,
+                 const QString& type) {
+            Connect(ToCore(role), port, baud_rate, type);
+          });
   connect(window, &dev::DevicesWindow::RemoveRequested, this,
-          &MainController::Remove);
+          [this](dev::DeviceRole role) { Remove(ToCore(role)); });
   RefreshPorts();
   for (const auto& entry : infos_) {
     window->SetDevice(entry.second);
@@ -136,7 +165,7 @@ void MainController::Remove(DeviceRole role) {
     static_cast<void>(devices_.SetRole(port, DeviceRole::kNone));
   }
   info = dev::DeviceInfo{};
-  info.role = role;
+  info.role = ToGui(role);
   if (role == DeviceRole::kSniffer) {
     info.link = dev::LinkState::kNotUsed;
   }
