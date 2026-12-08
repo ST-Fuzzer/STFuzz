@@ -222,7 +222,9 @@ stfuzz::utils::ErrorCode WindowController::OpenDevicesWindow() {
   const stfuzz::utils::ErrorCode result = ShowWindow(window);
   if (!stfuzz::utils::IsOk(result)) {
     delete window;
+    return result;
   }
+  emit DevicesWindowOpened(window);
   return result;
 }
 
@@ -321,9 +323,13 @@ void WindowController::OnPacketsPreviousRequested() {
 
 void WindowController::OnPacketsDone(const QString& packets_text) {
   packets_text_ = packets_text;
+  emit PacketsTextChanged(packets_text_);
   if (main_window_ != nullptr) {
     main_window_->SetStepState(main_window::Step::kPacketsConfiguration,
                                main_window::StepState::kDone);
+  }
+  if (main_window_ != nullptr) {
+    main_window_->SetPacketsText(packets_text_);
   }
   UpdateRunStatus();
   static_cast<void>(OpenPreviewWindow());
