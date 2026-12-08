@@ -1,7 +1,7 @@
+#include "core/campaign/CampaignManager.hpp"
+
 #include <algorithm>
 #include <utility>
-
-#include "core/campaign/CampaignManager.hpp"
 
 namespace stfuzz {
 namespace core {
