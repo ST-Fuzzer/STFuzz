@@ -57,6 +57,7 @@ struct TestStep {
   PacketView sent;
   PacketView response;
   bool has_response = false;
+  bool show_response = true;
 };
 
 struct TestRecord {
@@ -86,6 +87,7 @@ class MainWindow : public QMainWindow {
   void SetProgress(std::uint64_t done, std::uint64_t total);
   void SetResults(const Results& results);
   void SetRunInfo(const RunInfo& info);
+  void SetPacketsText(const QString& text);
   void SetTiming(const QString& elapsed, const QString& rate);
   void SetDevice(DeviceRole role, const QString& port, const QString& link,
                  const QString& health);
@@ -120,8 +122,11 @@ class MainWindow : public QMainWindow {
   void ApplyStepEnabled(Step step);
   void ResetPanels();
   void OnRunItemExpanded(QTreeWidgetItem* item);
+  void OnCampaignStarted();
+  void OnCampaignEnded();
 
   std::vector<TestRecord> tests_;
+  QString packets_text_;
   bool run_loaded_ = false;
   bool running_ = false;
   bool campaign_active_ = false;

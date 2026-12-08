@@ -63,6 +63,7 @@ constexpr int kPercentMax = 100;
 constexpr int kHexBase = 16;
 constexpr int kHexDigits = 2;
 constexpr qsizetype kSummaryBytes = 8;
+constexpr unsigned int kMaxByte = 0xFF;
 
 enum class SaveChoice : std::uint8_t { kSave, kDontSave, kCancel };
 
@@ -176,13 +177,48 @@ void AddSteps(QTreeWidgetItem* test_item, const TestRecord& test) {
     QTreeWidgetItem* step_row = AddRow(test_item, Text("Step %1").arg(number));
     ++number;
     AddPacket(step_row, Text("Packet sent"), step.sent);
-    if (step.has_response) {
+    if (step.show_response && step.has_response) {
       AddPacket(step_row, Text("Response received"), step.response);
-    } else {
+    } else if (step.show_response) {
       AddRow(step_row, Text("Response received: No response"));
     }
     step_row->setExpanded(true);
   }
+}
+
+QByteArray PastedBytes(const QString& line) {
+  QByteArray bytes;
+  const QStringList tokens =
+      line.simplified().split(QChar(u' '), Qt::SkipEmptyParts);
+  for (const QString& token : tokens) {
+    if (!token.startsWith(Text("0x"), Qt::CaseInsensitive)) {
+      continue;
+    }
+    bool ok = false;
+    const unsigned int value = token.mid(2).toUInt(&ok, kHexBase);
+    if (ok && value <= kMaxByte) {
+      bytes.append(static_cast<char>(value));
+    }
+  }
+  return bytes;
+}
+
+TestRecord TestFromPackets(const QString& packets_text) {
+  TestRecord test;
+  test.number = Text("1");
+  test.status = Text("Running");
+  const QStringList lines =
+      packets_text.split(QChar(u'\n'), Qt::SkipEmptyParts);
+  for (const QString& line : lines) {
+    if (line.trimmed().isEmpty()) {
+      continue;
+    }
+    TestStep step;
+    step.sent.bytes = PastedBytes(line);
+    step.show_response = false;
+    test.steps.append(step);
+  }
+  return test;
 }
 
 QPushButton* MakeButton(const char* text, bool enabled,
@@ -600,6 +636,7 @@ void MainWindow::SetRunStatus(const QString& state, const QString& message) {
 
 void MainWindow::SetCampaignControls(bool can_start, bool can_pause,
                                      bool can_resume, bool can_stop) {
+  const bool was_active = campaign_active_;
   SetButtonEnabled(this, "start", can_start);
   SetButtonEnabled(this, "pause", can_pause);
   SetButtonEnabled(this, "resume", can_resume);
@@ -608,6 +645,11 @@ void MainWindow::SetCampaignControls(bool can_start, bool can_pause,
   campaign_active_ = can_stop;
   ApplyStepEnabled(Step::kProtocolAndLayer);
   ApplyStepEnabled(Step::kPacketsConfiguration);
+  if (!was_active && campaign_active_) {
+    OnCampaignStarted();
+  } else if (was_active && !campaign_active_) {
+    OnCampaignEnded();
+  }
 }
 
 void MainWindow::SetProgress(std::uint64_t done, std::uint64_t total) {
@@ -754,6 +796,7 @@ void MainWindow::ApplyStepEnabled(Step step) {
 }
 
 void MainWindow::ResetPanels() {
+  packets_text_.clear();
   SetProgress(0, 0);
   for (const char* name : {"res_done", "res_responses", "res_errors",
                            "res_timeouts", "res_crashes"}) {
@@ -765,6 +808,25 @@ void MainWindow::ResetPanels() {
   SetDevice(DeviceRole::kInjector, QString(), Text("Not selected"), QString());
   SetDevice(DeviceRole::kDut, QString(), Text("Not selected"), QString());
   SetDevice(DeviceRole::kSniffer, QString(), Text("Not used"), QString());
+}
+
+void MainWindow::SetPacketsText(const QString& text) { packets_text_ = text; }
+
+void MainWindow::OnCampaignStarted() {
+  if (packets_text_.isEmpty()) {
+    return;
+  }
+  ClearRunLog();
+  AppendTest(TestFromPackets(packets_text_));
+}
+
+void MainWindow::OnCampaignEnded() {
+  auto* tree = findChild<QTreeWidget*>(Text("run_tree"));
+  auto* badge = findChild<QLabel*>(Text("state_badge"));
+  if (tree == nullptr || badge == nullptr || tree->topLevelItemCount() == 0) {
+    return;
+  }
+  tree->topLevelItem(0)->setText(2, badge->text());
 }
 
 void MainWindow::OnRunItemExpanded(QTreeWidgetItem* item) {
