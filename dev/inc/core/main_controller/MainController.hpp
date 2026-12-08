@@ -12,9 +12,9 @@
 #include "core/adaptor/injector/InjectorController.hpp"
 #include "core/campaign/CampaignManager.hpp"
 #include "core/device_manager/DeviceManager.hpp"
-#include "utils/DeviceTypes.hpp"
 #include "gui/DevicesWindow.hpp"
 #include "gui/MainWindow.hpp"
+#include "utils/DeviceTypes.hpp"
 
 namespace stfuzz {
 namespace controller {
@@ -36,8 +36,8 @@ class MainController : public QObject {
 
  private:
   void RefreshPorts();
-  void Connect(utils::DeviceRole role, const QString& port,
-               int baud_rate, const QString& type);
+  void Connect(utils::DeviceRole role, const QString& port, int baud_rate,
+               const QString& type);
   void Remove(utils::DeviceRole role);
   void ResetCampaign();
   bool Active() const;
@@ -49,8 +49,7 @@ class MainController : public QObject {
   QPointer<gui::devices_window::DevicesWindow> window_;
   QTimer timer_;
   QString packets_text_;
-  std::map<utils::DeviceRole, gui::devices_window::DeviceInfo>
-      infos_;
+  std::map<utils::DeviceRole, gui::devices_window::DeviceInfo> infos_;
 
   core::device_manager::DeviceManager devices_;
   std::unique_ptr<core::adaptor::injector::InjectorController> injector_;
