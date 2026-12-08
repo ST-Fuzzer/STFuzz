@@ -1,4 +1,3 @@
-
 #include "core/main_controller/MainController.hpp"
 
 #include <string>
@@ -120,9 +119,13 @@ void MainController::RefreshPorts() {
   }
   QList<dev::PortInfo> ports;
   for (const utils::DeviceState& device : devices_.ShowDevices()) {
+    if (device.connection_state != utils::ConnectionState::kConnected) {
+      continue;
+    }
     dev::PortInfo port;
     port.name = QString::fromStdString(device.port_name);
     port.description = QString::fromStdString(device.device_name);
+    port.supported = device.supported;
     ports.append(port);
   }
   if (window_ != nullptr) {
