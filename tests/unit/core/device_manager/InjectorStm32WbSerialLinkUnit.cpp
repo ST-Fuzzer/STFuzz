@@ -1,3 +1,13 @@
+/**
+ * File: InjectorStm32WbSerialLinkUnit.cpp
+ * Test Suite: `InjectorStm32WbSerialLinkTest`
+ * Target: `stfuzz::core::device_manager::InjectorStm32WbSerialLink`
+ * Description: Unit tests verifying `InjectorStm32WbSerialLink` frame
+ *   transmission and reception, multi-chunk reads and EOF timeouts,
+ *   subscriber lifecycle management (including self-unsubscription), and
+ *   error handling for invalid roles, null buffers, and bad OS handles.
+ */
+
 #include "core/device_manager/InjectorStm32WbSerialLink.hpp"
 
 // clang-format off
@@ -220,8 +230,22 @@ class SelfUnsubscribingSubscriber : public ISerialLinkSubscriber {
   ISerialLink* link_;
 };
 
-/*Happy path tests*/
-
+/**
+ * ID: TC-SER-LNK-001
+ * Objective: Verify `Send()` writes the payload to the underlying serial
+ *   handle and notifies subscribers with `kSent` direction.
+ *
+ * Steps:
+ *   1. Subscribe a listener to the serial link and call
+ *      `Send(DeviceRole::kDut, "802154_TEST_PACKET")`.
+ *   2. Read back from the pipe's read end to verify written bytes.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kOk` and writes `"802154_TEST_PACKET"` to the
+ *     handle.
+ *   - Emits one notification with `FrameDirection::kSent`,
+ *     `DeviceRole::kDut`, and matching payload.
+ */
 TEST_F(InjectorStm32WbSerialLinkTest, SendAndWritesDataAndNotifiesSubscribers) {
   InjectorStm32WbSerialLink link(write_pipe_);
   FakeSerialLinkSubscriber sub;
@@ -230,28 +254,41 @@ TEST_F(InjectorStm32WbSerialLinkTest, SendAndWritesDataAndNotifiesSubscribers) {
   const std::string payload = "802154_TEST_PACKET";
   EXPECT_EQ(link.Send(DeviceRole::kDut, payload), ErrorCode::kOk);
 
-  // ensure the data was written into the pipe
   constexpr std::size_t kBufferSize = 64;
   EXPECT_EQ(ReadSome(read_pipe_, kBufferSize), payload);
 
-  // ensure NotifyFrame was called correctly
   ASSERT_EQ(sub.events.size(), 1U);
   EXPECT_EQ(sub.events[0].direction, FrameDirection::kSent);
   EXPECT_EQ(sub.events[0].role, DeviceRole::kDut);
   EXPECT_EQ(sub.events[0].frame, payload);
 }
 
+/**
+ * ID: TC-SER-LNK-002
+ * Objective: Verify `Receive()` overwrites any existing string buffer with
+ *   incoming bytes from the handle and notifies subscribers with `kReceived`
+ *   direction.
+ *
+ * Steps:
+ *   1. Subscribe a listener and write `"ACK_FRAME"` into the pipe's write
+ *      end.
+ *   2. Call `Receive(DeviceRole::kSniffer, &received_frame)` using a
+ *      pre-populated buffer (`"OLD_GARBAGE_DATA"`).
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kOk` and sets `received_frame` to `"ACK_FRAME"`.
+ *   - Emits one notification with `FrameDirection::kReceived`,
+ *     `DeviceRole::kSniffer`, and `"ACK_FRAME"`.
+ */
 TEST_F(InjectorStm32WbSerialLinkTest,
        ReceiveHappyPathReadsDataAndClearsOldFrame) {
   InjectorStm32WbSerialLink link(read_pipe_);
   FakeSerialLinkSubscriber sub;
   link.Subscribe(&sub);
 
-  // Simulate incoming data by writing to the write end of the pipe
   const std::string incoming = "ACK_FRAME";
   ASSERT_TRUE(WriteAll(write_pipe_, incoming));
 
-  // Ensure that Receive reads the data and clears any old frame content
   std::string received_frame = "OLD_GARBAGE_DATA";
   EXPECT_EQ(link.Receive(DeviceRole::kSniffer, &received_frame),
             ErrorCode::kOk);
@@ -263,9 +300,18 @@ TEST_F(InjectorStm32WbSerialLinkTest,
   EXPECT_EQ(sub.events[0].frame, incoming);
 }
 
-/*Error paths tests*/
-
-// if (role == DeviceRole::kNone || frame.empty())
+/**
+ * ID: TC-SER-LNK-003
+ * Objective: Verify `Send()` rejects `DeviceRole::kNone` and empty frame
+ *   payloads.
+ *
+ * Steps:
+ *   1. Call `Send(DeviceRole::kNone, "VALID_FRAME")` and
+ *      `Send(DeviceRole::kDut, "")`.
+ *
+ * Expected Value:
+ *   - Both calls return `ErrorCode::kInvalidArgument`.
+ */
 TEST_F(InjectorStm32WbSerialLinkTest,
        SendReturnsInvalidArgumentWhenRoleIsNone) {
   InjectorStm32WbSerialLink link(write_pipe_);
@@ -275,14 +321,36 @@ TEST_F(InjectorStm32WbSerialLinkTest,
   EXPECT_EQ(link.Send(DeviceRole::kDut, ""), ErrorCode::kInvalidArgument);
 }
 
-// if (write fails || written == 0)
+/**
+ * ID: TC-SER-LNK-004
+ * Objective: Verify `Send()` reports a write failure when the underlying OS
+ *   handle is invalid or closed.
+ *
+ * Steps:
+ *   1. Construct `InjectorStm32WbSerialLink` with `BadHandle()` and call
+ *      `Send(DeviceRole::kDut, "DATA")`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kWriteFailed`.
+ */
 TEST_F(InjectorStm32WbSerialLinkTest, SendReturnsWriteFailedOnInvalidHandle) {
   InjectorStm32WbSerialLink link(BadHandle());
 
   EXPECT_EQ(link.Send(DeviceRole::kDut, "DATA"), ErrorCode::kWriteFailed);
 }
 
-// if (role == DeviceRole::kNone || frame == nullptr)
+/**
+ * ID: TC-SER-LNK-005
+ * Objective: Verify `Receive()` rejects `DeviceRole::kNone` and a null
+ *   output string pointer.
+ *
+ * Steps:
+ *   1. Call `Receive(DeviceRole::kNone, &frame)` and
+ *      `Receive(DeviceRole::kDut, nullptr)`.
+ *
+ * Expected Value:
+ *   - Both calls return `ErrorCode::kInvalidArgument`.
+ */
 TEST_F(InjectorStm32WbSerialLinkTest,
        ReceiveReturnsInvalidArgumentWhenRoleIsNone) {
   InjectorStm32WbSerialLink link(read_pipe_);
@@ -294,7 +362,18 @@ TEST_F(InjectorStm32WbSerialLinkTest,
             ErrorCode::kInvalidArgument);
 }
 
-// if (read fails)
+/**
+ * ID: TC-SER-LNK-006
+ * Objective: Verify `Receive()` reports a read failure when the underlying OS
+ *   handle is invalid or closed.
+ *
+ * Steps:
+ *   1. Construct `InjectorStm32WbSerialLink` with `BadHandle()` and call
+ *      `Receive(DeviceRole::kDut, &frame)`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kReadFailed`.
+ */
 TEST_F(InjectorStm32WbSerialLinkTest, ReceiveReturnsReadFailedOnInvalidHandle) {
   InjectorStm32WbSerialLink link(BadHandle());
   std::string frame;
@@ -302,7 +381,18 @@ TEST_F(InjectorStm32WbSerialLinkTest, ReceiveReturnsReadFailedOnInvalidHandle) {
   EXPECT_EQ(link.Receive(DeviceRole::kDut, &frame), ErrorCode::kReadFailed);
 }
 
-// if (read == 0) break; -> if (frame->empty())
+/**
+ * ID: TC-SER-LNK-007
+ * Objective: Verify `Receive()` clears the output buffer and returns
+ *   `kTimeout` when zero bytes are available (EOF).
+ *
+ * Steps:
+ *   1. Open an empty temporary file handle, pre-populate `frame` with
+ *      `"SHOULD_BE_CLEARED"`, and call `Receive()`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kTimeout` and leaves `frame` empty.
+ */
 TEST_F(InjectorStm32WbSerialLinkTest, ReceiveReturnsTimeoutWhenZeroBytesRead) {
   void* empty_file = OpenTempFile();
   ASSERT_NE(empty_file, nullptr);
@@ -316,7 +406,18 @@ TEST_F(InjectorStm32WbSerialLinkTest, ReceiveReturnsTimeoutWhenZeroBytesRead) {
   CloseTestHandle(empty_file);
 }
 
-/*Subscription tests*/
+/**
+ * ID: TC-SER-LNK-008
+ * Objective: Verify `Subscribe()` safely ignores `nullptr` and prevents
+ *   duplicate notifications for the same subscriber.
+ *
+ * Steps:
+ *   1. Call `Subscribe(nullptr)`, then call `Subscribe(&sub)` twice and
+ *      send `"PING"`.
+ *
+ * Expected Value:
+ *   - `Send()` succeeds and the subscriber receives only 1 notification.
+ */
 TEST_F(InjectorStm32WbSerialLinkTest, SubscribeIgnoresNullptrAndDuplicates) {
   InjectorStm32WbSerialLink link(write_pipe_);
   FakeSerialLinkSubscriber sub;
@@ -334,6 +435,19 @@ TEST_F(InjectorStm32WbSerialLinkTest, SubscribeIgnoresNullptrAndDuplicates) {
   EXPECT_EQ(sub.events[0].frame, "PING");
 }
 
+/**
+ * ID: TC-SER-LNK-009
+ * Objective: Verify `Unsubscribe()` removes the target subscriber from
+ *   future notifications and safely ignores `nullptr`.
+ *
+ * Steps:
+ *   1. Subscribe `sub1` and `sub2`, call `Unsubscribe(&sub1)` and
+ *      `Unsubscribe(nullptr)`, then send `"FRAME_1"`.
+ *
+ * Expected Value:
+ *   - `sub1` receives 0 notifications; `sub2` receives 1 notification
+ *     (`"FRAME_1"`).
+ */
 TEST_F(InjectorStm32WbSerialLinkTest, UnsubscribeStopsNotifications) {
   InjectorStm32WbSerialLink link(write_pipe_);
   FakeSerialLinkSubscriber sub1;
@@ -351,7 +465,19 @@ TEST_F(InjectorStm32WbSerialLinkTest, UnsubscribeStopsNotifications) {
   EXPECT_EQ(sub2.events[0].frame, "FRAME_1");
 }
 
-/*Edge paths tests*/
+/**
+ * ID: TC-SER-LNK-010
+ * Objective: Verify `Receive()` reads multi-chunk payloads whose byte length
+ *   is an exact multiple of the internal read buffer (2048 bytes).
+ *
+ * Steps:
+ *   1. Write a 2048-byte frame into a temporary file handle, rewind it, and
+ *      call `Receive()`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kOk` and reconstructs the complete 2048-byte
+ *     payload without truncation.
+ */
 TEST_F(InjectorStm32WbSerialLinkTest, ReceiveHandlesExactChunkSizeMultiple) {
   // Use a temporary file instead of a pipe so EOF returns read = 0 like a
   // serial port.
@@ -371,6 +497,18 @@ TEST_F(InjectorStm32WbSerialLinkTest, ReceiveHandlesExactChunkSizeMultiple) {
   CloseTestHandle(file_handle);
 }
 
+/**
+ * ID: TC-SER-LNK-011
+ * Objective: Verify `Send()` and `Receive()` reject operations when the
+ *   serial link is initialized with a `nullptr` handle.
+ *
+ * Steps:
+ *   1. Construct `InjectorStm32WbSerialLink(nullptr)` and call `Send()` and
+ *      `Receive()`.
+ *
+ * Expected Value:
+ *   - Both calls return `ErrorCode::kInvalidArgument`.
+ */
 TEST_F(InjectorStm32WbSerialLinkTest,
        SendAndReceiveFailGracefullyOnNullHandle) {
   InjectorStm32WbSerialLink link(nullptr);
@@ -381,13 +519,25 @@ TEST_F(InjectorStm32WbSerialLinkTest,
             ErrorCode::kInvalidArgument);
 }
 
+/**
+ * ID: TC-SER-LNK-012
+ * Objective: Verify a subscriber can safely call `Unsubscribe(this)` inside
+ *   its `Update()` callback without iterator invalidation or deadlock.
+ *
+ * Steps:
+ *   1. Subscribe a self-unsubscribing listener and call `Send()` twice
+ *      (`"FIRST"`, then `"SECOND"`).
+ *
+ * Expected Value:
+ *   - Both `Send()` calls return `ErrorCode::kOk` and the subscriber is
+ *     invoked only once (`call_count == 1`).
+ */
 TEST_F(InjectorStm32WbSerialLinkTest,
        SubscriberCanSafelyUnsubscribeDuringUpdate) {
   InjectorStm32WbSerialLink link(write_pipe_);
   SelfUnsubscribingSubscriber sub(&link);
   link.Subscribe(&sub);
 
-  // Ensure that the subscriber is called and unsubscribed during the update
   EXPECT_EQ(link.Send(DeviceRole::kDut, "FIRST"), ErrorCode::kOk);
   EXPECT_EQ(link.Send(DeviceRole::kDut, "SECOND"), ErrorCode::kOk);
   EXPECT_EQ(sub.call_count, 1);

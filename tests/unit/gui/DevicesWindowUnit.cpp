@@ -1,3 +1,12 @@
+/**
+ * File: DevicesWindowUnit.cpp
+ * Test Suite: `DevicesWindowTest`
+ * Target: `stfuzz::gui::devices_window::DevicesWindow`
+ * Description: Unit tests verifying `DevicesWindow` initialization, table and
+ *   role combo synchronization, port assignment and in-use filtering, device
+ *   status updates, connection logging, and action/navigation signal emissions.
+ */
+
 #include <QtCore/qlist.h>
 #include <QtCore/qmetatype.h>
 #include <QtCore/qstring.h>
@@ -79,6 +88,23 @@ class DevicesWindowTest : public ::testing::Test {
   DevicesWindow window_;
 };
 
+/**
+ * ID: TC-DEV-WIN-001
+ * Objective: Verify a newly constructed `DevicesWindow` initializes the 3x7
+ *   devices table, role/type/port/baud controls, empty read-only connection
+ *   log, and default button states.
+ *
+ * Steps:
+ *   1. Query all labels, `DevicesTable()`, combo boxes, `ConnectionLog()`,
+ *      and action/navigation buttons on a default `DevicesWindow`.
+ *
+ * Expected Value:
+ *   - All widgets exist; table has 3 rows and 7 columns with row `0` selected,
+ *     `RoleCombo()` is at index `0`, `TypeLabel()` and `TypeCombo()` are
+ *     visible, `TypeCombo()` and `PortCombo()` have index `-1`, `BaudCombo()`
+ *     has a default text, `ConnectionLog()` is read-only and empty, and only
+ *     `"Refresh"`, `"Clear"`, and `"Previous step"` are enabled.
+ */
 TEST_F(DevicesWindowTest, Initialization) {
   auto* status_label = StatusLabel();
   auto* required_label = RequiredLabel();
@@ -140,6 +166,22 @@ TEST_F(DevicesWindowTest, Initialization) {
   EXPECT_FALSE(continue_btn->isEnabled());
 }
 
+/**
+ * ID: TC-DEV-WIN-002
+ * Objective: Verify row selection in `DevicesTable()` and index changes in
+ *   `RoleCombo()` remain synchronized and update `TypeLabel()` / `TypeCombo()`
+ *   visibility per role.
+ *
+ * Steps:
+ *   1. Select row `1` (DUT) in `DevicesTable()`.
+ *   2. Set `RoleCombo()` to index `2` (Sniffer), then back to index `0`
+ *      (Injector).
+ *
+ * Expected Value:
+ *   - Row `1` sets `RoleCombo()` to `1` and `TypeLabel()` to `"DUT type"`
+ *     (visible); index `2` selects row `2` and hides `TypeLabel()` and
+ *     `TypeCombo()`; index `0` selects row `0` and shows `"Injector type"`.
+ */
 TEST_F(DevicesWindowTest, TableAndRoleComboStayInSync) {
   auto* table = DevicesTable();
   auto* role_combo = RoleCombo();
@@ -167,6 +209,23 @@ TEST_F(DevicesWindowTest, TableAndRoleComboStayInSync) {
   EXPECT_FALSE(type_combo->isHidden());
 }
 
+/**
+ * ID: TC-DEV-WIN-003
+ * Objective: Verify `SetPorts()` formats port entries and disables ports
+ *   already assigned to another role when switching roles.
+ *
+ * Steps:
+ *   1. Assign `"COM3"` to `DeviceRole::kInjector` via `SetDevice()`, then call
+ *      `SetPorts()` with `"COM3"` (`"USB Serial"`) and `"COM4"` (empty
+ *      description).
+ *   2. Switch `RoleCombo()` to index `1` (DUT).
+ *
+ * Expected Value:
+ *   - For Injector, `"COM3 – USB Serial"` (data `"COM3"`) and `"COM4"` are
+ *     listed; for DUT, `"COM3"` displays
+ *     `"COM3 – USB Serial  (in use by the Injector)"` and is disabled in the
+ *     item model while `"COM4"` remains enabled.
+ */
 TEST_F(DevicesWindowTest, SetPortsPopulatesAndDisablesInUsePorts) {
   auto* role_combo = RoleCombo();
   auto* port_combo = PortCombo();
@@ -201,6 +260,25 @@ TEST_F(DevicesWindowTest, SetPortsPopulatesAndDisablesInUsePorts) {
   EXPECT_TRUE(model->item(1)->isEnabled());
 }
 
+/**
+ * ID: TC-DEV-WIN-004
+ * Objective: Verify `"Connect"` button enablement and `ConnectRequested`
+ *   signal payloads for roles requiring a device type (`kInjector`) versus
+ *   roles that do not (`kSniffer`).
+ *
+ * Steps:
+ *   1. Populate `"COM5"` via `SetPorts()`, select `"COM5"` while `kInjector`
+ *      is active, then select type `"BLE"` and baud `"230400"`, and click
+ *      `"Connect"`.
+ *   2. Switch `RoleCombo()` to index `2` (`kSniffer`), select `"COM5"`, and
+ *      click `"Connect"`.
+ *
+ * Expected Value:
+ *   - `"Connect"` stays disabled for `kInjector` until a type is chosen and
+ *     emits `ConnectRequested(kInjector, "COM5", 230400, "BLE")`; for
+ *     `kSniffer`, `"Connect"` is enabled with port alone and emits
+ *     `ConnectRequested(kSniffer, "COM5", 115200, "")`.
+ */
 TEST_F(DevicesWindowTest, ConnectButtonEnablementAndSignal) {
   auto* role_combo = RoleCombo();
   auto* type_combo = TypeCombo();
@@ -248,6 +326,26 @@ TEST_F(DevicesWindowTest, ConnectButtonEnablementAndSignal) {
   EXPECT_TRUE(sniffer_args.at(3).toString().isEmpty());
 }
 
+/**
+ * ID: TC-DEV-WIN-005
+ * Objective: Verify `SetDevice()` updates table columns, form combo boxes,
+ *   and action button states across connected and disconnected states, and
+ *   emits `CheckHealthRequested` and `RemoveRequested` on button clicks.
+ *
+ * Steps:
+ *   1. Call `SetPorts()` with `"COM7"` and `SetDevice()` for `kInjector` with
+ *      `LinkState::kConnected` and `HealthState::kAlive`.
+ *   2. Click `"Check health"` and `"Remove Selected"`.
+ *   3. Call `SetDevice()` for `kInjector` on `"COM7"` with
+ *      `LinkState::kNotConnected` and `HealthState::kNoResponse`.
+ *
+ * Expected Value:
+ *   - Connected state populates row `0` (`"ZigBee"`, `"COM7"`, `"57600"`,
+ *     `"Connected"`, `"Alive"`), syncs combos, disables `"Connect"`, enables
+ *     `"Remove Selected"` and `"Check health"`, and emits both signals for
+ *     `kInjector`; disconnected state shows `"Not connected"` /
+ *     `"No response"`, re-enables `"Connect"`, and disables `"Check health"`.
+ */
 TEST_F(DevicesWindowTest, SetDeviceUpdatesTableAndActionButtons) {
   auto* table = DevicesTable();
   auto* type_combo = TypeCombo();
@@ -306,6 +404,24 @@ TEST_F(DevicesWindowTest, SetDeviceUpdatesTableAndActionButtons) {
   EXPECT_FALSE(check_health_btn->isEnabled());
 }
 
+/**
+ * ID: TC-DEV-WIN-006
+ * Objective: Verify `StatusLabel()`, `RequiredLabel()`, `HintLabel()`, and
+ *   `"Continue"` button enablement update dynamically based on whether both
+ *   required roles (`kInjector` and `kDut`) are connected.
+ *
+ * Steps:
+ *   1. Connect only `kInjector`, then also connect `kSniffer`.
+ *   2. Reset `kInjector` to `LinkState::kNotSelected` and connect only `kDut`.
+ *   3. Connect both `kInjector` and `kDut`.
+ *
+ * Expected Value:
+ *   - With only `kInjector` (with or without `kSniffer`), status is
+ *     `"Offline"`, count is `"1 / 2"`, hint mentions `"DUT"`, and
+ *     `"Continue"` is disabled; with only `kDut`, count is `"1 / 2"` and hint
+ *     mentions `"Injector"`; with both connected, status is `"Online"`, count
+ *     is `"2 / 2"`, hint is empty, and `"Continue"` is enabled.
+ */
 TEST_F(DevicesWindowTest, OnlineStatusHintsAndContinueButton) {
   auto* status_label = StatusLabel();
   auto* required_label = RequiredLabel();
@@ -355,6 +471,20 @@ TEST_F(DevicesWindowTest, OnlineStatusHintsAndContinueButton) {
   EXPECT_TRUE(continue_btn->isEnabled());
 }
 
+/**
+ * ID: TC-DEV-WIN-007
+ * Objective: Verify `AppendLog()` appends timestamped messages to
+ *   `ConnectionLog()` and clicking `"Clear"` empties the log.
+ *
+ * Steps:
+ *   1. Call `window_.AppendLog("Injector connected")` and inspect
+ *      `ConnectionLog()->toPlainText()`.
+ *   2. Click the `"Clear"` button.
+ *
+ * Expected Value:
+ *   - Log text contains a timestamp colon (`':'`) and ends with
+ *     `"  Injector connected"`, then becomes empty after clicking `"Clear"`.
+ */
 TEST_F(DevicesWindowTest, AppendLogAndClear) {
   auto* log = ConnectionLog();
   auto* clear_btn = FindButtonByText(QString::fromUtf8("Clear"));
@@ -370,6 +500,22 @@ TEST_F(DevicesWindowTest, AppendLogAndClear) {
   EXPECT_TRUE(log->toPlainText().isEmpty());
 }
 
+/**
+ * ID: TC-DEV-WIN-008
+ * Objective: Verify `"Refresh"`, `"Previous step"`, `"Continue"` (when
+ *   required devices are connected), and `CloseRequested` emit their
+ *   corresponding window signals.
+ *
+ * Steps:
+ *   1. Attach `QSignalSpy` instances to `RefreshPortsRequested`,
+ *      `PreviousRequested`, `ContinueRequested`, and
+ *      `OpenMainWindowRequested`.
+ *   2. Click `"Refresh"` and `"Previous step"`, connect `kInjector` and `kDut`
+ *      and click `"Continue"`, then emit `window_.CloseRequested()`.
+ *
+ * Expected Value:
+ *   - Each of the four signals is emitted exactly once (`count() == 1`).
+ */
 TEST_F(DevicesWindowTest, NavigationAndCloseSignals) {
   auto* refresh_btn = FindButtonByText(QString::fromUtf8("Refresh"));
   auto* previous_btn = FindButtonByText(QString::fromUtf8("Previous step"));

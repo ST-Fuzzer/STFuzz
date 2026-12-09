@@ -1,3 +1,13 @@
+/**
+ * File: DeviceManagerUnit.cpp
+ * Test Suite: `DeviceManagerTest`
+ * Target: `stfuzz::core::device_manager::DeviceManager`
+ * Description: Unit tests verifying `DeviceManager` device discovery and
+ *   port scanning, role, baud rate, and health configuration, port lifecycle
+ *   and serial link acquisition, observer subscription and event
+ *   deduplication, and RAII cleanup of open handles.
+ */
+
 // clang-format off
 // The tests inspect private DeviceManager state. Everything DeviceManager.hpp
 // depends on is included first, so only DeviceManager's own members are opened.
@@ -187,13 +197,39 @@ class DeviceManagerTest : public ::testing::Test {
   DeviceManager manager_;
 };
 
-/*Happy path tests*/
-
+/**
+ * ID: TC-DEV-MGR-001
+ * Objective: Verify a newly constructed `DeviceManager` has no tracked devices
+ *   and reports a disconnected state.
+ *
+ * Steps:
+ *   1. Query `ShowDevices()` and `GetConnectionState()` on a default
+ *      `DeviceManager`.
+ *
+ * Expected Value:
+ *   - `ShowDevices()` is empty and `GetConnectionState()` returns
+ *     `ConnectionState::kDisconnected`.
+ */
 TEST_F(DeviceManagerTest, InitialStateIsEmptyAndDisconnected) {
   EXPECT_TRUE(manager_.ShowDevices().empty());
   EXPECT_EQ(manager_.GetConnectionState(), ConnectionState::kDisconnected);
 }
 
+/**
+ * ID: TC-DEV-MGR-002
+ * Objective: Verify `ShowDevices()` lists all seeded devices and `GetDevice()`
+ *   retrieves a device matching the requested role.
+ *
+ * Steps:
+ *   1. Seed two devices (`"COM1"` as `kDut`/`kConnected`, `"COM2"` as
+ *      `kSniffer`/`kDisconnected`).
+ *   2. Call `ShowDevices()`, `GetConnectionState()`, and
+ *      `GetDevice(DeviceRole::kDut)`.
+ *
+ * Expected Value:
+ *   - Returns 2 devices, overall state is `kConnected`, and `GetDevice()`
+ *     returns `ErrorCode::kOk` with `"COM1"` details.
+ */
 TEST_F(DeviceManagerTest, ShowDevicesAndGetDeviceReturnSeededDevices) {
   SeedDevice("COM1", "Board A", true, ConnectionState::kConnected,
              DeviceRole::kDut);
@@ -210,6 +246,20 @@ TEST_F(DeviceManagerTest, ShowDevicesAndGetDeviceReturnSeededDevices) {
   EXPECT_EQ(fetched.device_name, "Board A");
 }
 
+/**
+ * ID: TC-DEV-MGR-003
+ * Objective: Verify `SetRole()` assigns a role to a port, clears it from any
+ *   previous holder, and emits `DeviceEvent::kUpdated` notifications.
+ *
+ * Steps:
+ *   1. Subscribe a listener, seed `"COM1"` and `"COM2"`, and assign
+ *      `DeviceRole::kDut` to `"COM1"`.
+ *   2. Reassign `DeviceRole::kDut` to `"COM2"`.
+ *
+ * Expected Value:
+ *   - Both calls return `ErrorCode::kOk`; 3 `kUpdated` events are emitted
+ *     (`COM1->kDut`, `COM1->kNone`, `COM2->kDut`).
+ */
 TEST_F(DeviceManagerTest, SetRoleAssignsRoleAndReassignsFromPreviousDevice) {
   FakeDeviceSubscriber sub;
   ASSERT_EQ(manager_.Subscribe(&sub), ErrorCode::kOk);
@@ -233,6 +283,19 @@ TEST_F(DeviceManagerTest, SetRoleAssignsRoleAndReassignsFromPreviousDevice) {
   EXPECT_EQ(sub.events[2].device.role, DeviceRole::kDut);
 }
 
+/**
+ * ID: TC-DEV-MGR-004
+ * Objective: Verify `SetBaudRate()` updates the device's configured baud rate
+ *   and notifies subscribers.
+ *
+ * Steps:
+ *   1. Subscribe a listener, seed `"COM1"`, and call
+ *      `SetBaudRate("COM1", {{"baud_rate", "921600"}})`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kOk` and emits one `kUpdated` event with
+ *     `baud_rate == 921600`.
+ */
 TEST_F(DeviceManagerTest, SetBaudRateUpdatesRateAndNotifiesSubscribers) {
   FakeDeviceSubscriber sub;
   ASSERT_EQ(manager_.Subscribe(&sub), ErrorCode::kOk);
@@ -246,6 +309,19 @@ TEST_F(DeviceManagerTest, SetBaudRateUpdatesRateAndNotifiesSubscribers) {
   EXPECT_EQ(sub.events[0].device.baud_rate, 921600U);
 }
 
+/**
+ * ID: TC-DEV-MGR-005
+ * Objective: Verify `SetHealth()` updates a device's health status and notifies
+ *   subscribers.
+ *
+ * Steps:
+ *   1. Subscribe a listener, seed `"COM1"`, and call
+ *      `SetHealth("COM1", DeviceHealth::kCrashed)`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kOk` and emits one `kUpdated` event with
+ *     `health == DeviceHealth::kCrashed`.
+ */
 TEST_F(DeviceManagerTest, SetHealthUpdatesHealthAndNotifiesSubscribers) {
   FakeDeviceSubscriber sub;
   ASSERT_EQ(manager_.Subscribe(&sub), ErrorCode::kOk);
@@ -258,6 +334,19 @@ TEST_F(DeviceManagerTest, SetHealthUpdatesHealthAndNotifiesSubscribers) {
   EXPECT_EQ(sub.events[0].device.health, DeviceHealth::kCrashed);
 }
 
+/**
+ * ID: TC-DEV-MGR-006
+ * Objective: Verify `OpenPort()` is idempotent when a port is already open and
+ *   `ClosePort()` releases the open port entry.
+ *
+ * Steps:
+ *   1. Seed `"COM1"` with an open handle, then call `OpenPort("COM1")`
+ *      followed by `ClosePort("COM1")`.
+ *
+ * Expected Value:
+ *   - Both calls return `ErrorCode::kOk` and `"COM1"` is removed from open
+ *     ports.
+ */
 TEST_F(DeviceManagerTest,
        OpenPortWhenAlreadyOpenReturnsOkAndClosePortReleases) {
   SeedDevice("COM1");
@@ -269,6 +358,19 @@ TEST_F(DeviceManagerTest,
   EXPECT_FALSE(IsPortOpen("COM1"));
 }
 
+/**
+ * ID: TC-DEV-MGR-007
+ * Objective: Verify `AcquireLink()` returns a valid `ISerialLink` pointer when
+ *   the role is assigned, port is open, and baud rate matches.
+ *
+ * Steps:
+ *   1. Seed `"COM1"` as `kDut` with baud rate `115200` and an open port handle
+ *      at `115200`.
+ *   2. Call `AcquireLink(DeviceRole::kDut, &link)`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kOk` and outputs a non-null `ISerialLink` pointer.
+ */
 TEST_F(DeviceManagerTest, AcquireLinkOutputsSerialLinkWhenReady) {
   SeedDevice("COM1", "Board", true, ConnectionState::kConnected,
              DeviceRole::kDut, DeviceHealth::kHealthy, 115200);
@@ -279,6 +381,20 @@ TEST_F(DeviceManagerTest, AcquireLinkOutputsSerialLinkWhenReady) {
   EXPECT_NE(link, nullptr);
 }
 
+/**
+ * ID: TC-DEV-MGR-008
+ * Objective: Verify `UpdateDevice()` registers a new device with `kAdded` and
+ *   updates an existing device's changed metadata with `kUpdated`.
+ *
+ * Steps:
+ *   1. Subscribe a listener and call `UpdateDevice()` with a new `"COM1"`
+ *      `DeviceState`.
+ *   2. Modify `device_name` and call `UpdateDevice()` again.
+ *
+ * Expected Value:
+ *   - Emits `DeviceEvent::kAdded` on first call and `DeviceEvent::kUpdated`
+ *     with the new name on second call.
+ */
 TEST_F(DeviceManagerTest, UpdateDeviceAddsNewAndUpdatesChangedDevice) {
   FakeDeviceSubscriber sub;
   ASSERT_EQ(manager_.Subscribe(&sub), ErrorCode::kOk);
@@ -300,6 +416,19 @@ TEST_F(DeviceManagerTest, UpdateDeviceAddsNewAndUpdatesChangedDevice) {
   EXPECT_EQ(sub.events[1].device.device_name, "STM32 STLink");
 }
 
+/**
+ * ID: TC-DEV-MGR-009
+ * Objective: Verify `ScanPorts()` parses valid hex `vendor_id` formats (`"0x"`,
+ *   `"0X"`, plain hex) and marks missing connected devices as disconnected.
+ *
+ * Steps:
+ *   1. Subscribe a listener, seed a connected open device on `"COM999"`, and
+ *      call `ScanPorts()` with `"0x0483"`, `"0X0483"`, and `"0483"`.
+ *
+ * Expected Value:
+ *   - All calls return `ErrorCode::kOk`; `"COM999"` emits `kDisconnected`,
+ *     resets health to `kUnknown`, and closes its port.
+ */
 TEST_F(DeviceManagerTest,
        ScanPortsAcceptsValidHexFormatsAndDisconnectsMissing) {
   FakeDeviceSubscriber sub;
@@ -324,9 +453,18 @@ TEST_F(DeviceManagerTest,
   EXPECT_FALSE(IsPortOpen("COM999"));
 }
 
-/*Error paths tests*/
-
-// if (target == devices_.end())
+/**
+ * ID: TC-DEV-MGR-010
+ * Objective: Verify port-targeted operations fail with `kPortNotFound` when
+ *   given an unregistered port name.
+ *
+ * Steps:
+ *   1. Call `SetRole()`, `SetBaudRate()`, `SetHealth()`, and `OpenPort()` for
+ *      non-existent port `"COM404"`.
+ *
+ * Expected Value:
+ *   - All four calls return `ErrorCode::kPortNotFound`.
+ */
 TEST_F(DeviceManagerTest, OperationsOnUnknownPortReturnPortNotFound) {
   EXPECT_EQ(manager_.SetRole("COM404", DeviceRole::kDut),
             ErrorCode::kPortNotFound);
@@ -337,7 +475,18 @@ TEST_F(DeviceManagerTest, OperationsOnUnknownPortReturnPortNotFound) {
   EXPECT_EQ(manager_.OpenPort("COM404"), ErrorCode::kPortNotFound);
 }
 
-// if (role != DeviceRole::kNone && !target->second.supported)
+/**
+ * ID: TC-DEV-MGR-011
+ * Objective: Verify `SetRole()` rejects assigning an active role to an
+ *   unsupported device.
+ *
+ * Steps:
+ *   1. Seed `"COM1"` with `supported = false` and call
+ *      `SetRole("COM1", DeviceRole::kDut)`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kDeviceNotSupported`.
+ */
 TEST_F(DeviceManagerTest, SetRoleRejectsUnsupportedDevice) {
   SeedDevice("COM1", "Unsupported USB", false);
 
@@ -345,7 +494,19 @@ TEST_F(DeviceManagerTest, SetRoleRejectsUnsupportedDevice) {
             ErrorCode::kDeviceNotSupported);
 }
 
-// if (device == nullptr) -> if (match == devices_.end())
+/**
+ * ID: TC-DEV-MGR-012
+ * Objective: Verify `GetDevice()` rejects a null output pointer and returns
+ *   `kRoleNotAssigned` when no device holds the requested role.
+ *
+ * Steps:
+ *   1. Call `GetDevice(DeviceRole::kDut, nullptr)`, then call
+ *      `GetDevice(DeviceRole::kDut, &device)` with no assigned devices.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kInvalidArgument` and `ErrorCode::kRoleNotAssigned`
+ *     respectively.
+ */
 TEST_F(DeviceManagerTest, GetDeviceReturnsErrorsForNullOrUnassignedRole) {
   EXPECT_EQ(manager_.GetDevice(DeviceRole::kDut, nullptr),
             ErrorCode::kInvalidArgument);
@@ -355,8 +516,19 @@ TEST_F(DeviceManagerTest, GetDeviceReturnsErrorsForNullOrUnassignedRole) {
             ErrorCode::kRoleNotAssigned);
 }
 
-// if (!utils::IsOk(status)) -> if (view.empty() || raw_value == 0 || raw_value
-// > 0xFFFFU)
+/**
+ * ID: TC-DEV-MGR-013
+ * Objective: Verify `ScanPorts()` rejects missing, empty, non-hex, zero, or
+ *   out-of-range (`> 0xFFFF`) `vendor_id` parameters.
+ *
+ * Steps:
+ *   1. Call `ScanPorts()` with empty config and with `vendor_id` values `""`,
+ *      `"0x"`, `"0"`, `"0x10000"`, and `"ZZZZ"`.
+ *
+ * Expected Value:
+ *   - Empty config fails (`!kOk`); all malformed `vendor_id` calls return
+ *     `ErrorCode::kInvalidArgument`.
+ */
 TEST_F(DeviceManagerTest, ScanPortsRejectsMissingOrInvalidVendorId) {
   EXPECT_NE(manager_.ScanPorts({}), ErrorCode::kOk);
   EXPECT_EQ(manager_.ScanPorts({{"vendor_id", ""}}),
@@ -371,8 +543,19 @@ TEST_F(DeviceManagerTest, ScanPortsRejectsMissingOrInvalidVendorId) {
             ErrorCode::kInvalidArgument);
 }
 
-// if (!utils::IsOk(status)) -> if (res.ec != std::errc() || res.ptr != last ||
-// parsed == 0)
+/**
+ * ID: TC-DEV-MGR-014
+ * Objective: Verify `SetBaudRate()` rejects missing, zero, negative,
+ *   non-numeric, or partially numeric `baud_rate` strings.
+ *
+ * Steps:
+ *   1. Seed `"COM1"` and call `SetBaudRate()` with empty config and `baud_rate`
+ *      values `"0"`, `"-9600"`, `"abc"`, and `"115200abc"`.
+ *
+ * Expected Value:
+ *   - Empty config fails (`!kOk`); all invalid `baud_rate` values return
+ *     `ErrorCode::kInvalidBaudRate`.
+ */
 TEST_F(DeviceManagerTest, SetBaudRateRejectsMissingOrInvalidRates) {
   SeedDevice("COM1");
 
@@ -387,15 +570,40 @@ TEST_F(DeviceManagerTest, SetBaudRateRejectsMissingOrInvalidRates) {
             ErrorCode::kInvalidBaudRate);
 }
 
-// if (open fails) -> if (port == open_ports_.end())
+/**
+ * ID: TC-DEV-MGR-015
+ * Objective: Verify `OpenPort()` reports OS open failure on an invalid port and
+ *   `ClosePort()` rejects a port that is not open.
+ *
+ * Steps:
+ *   1. Seed `"COM999"` (unopened) and call `OpenPort("COM999")` followed by
+ *      `ClosePort("COM999")`.
+ *
+ * Expected Value:
+ *   - `OpenPort()` returns `ErrorCode::kPortOpenFailed` and `ClosePort()`
+ *     returns `ErrorCode::kPortNotOpen`.
+ */
 TEST_F(DeviceManagerTest, OpenAndClosePortErrorPaths) {
   SeedDevice("COM999");
   EXPECT_EQ(manager_.OpenPort("COM999"), ErrorCode::kPortOpenFailed);
   EXPECT_EQ(manager_.ClosePort("COM999"), ErrorCode::kPortNotOpen);
 }
 
-// if (role == kNone || link == nullptr) -> kRoleNotAssigned -> kPortNotOpen ->
-// kPortConfigFailed -> kInvalidBaudRate
+/**
+ * ID: TC-DEV-MGR-016
+ * Objective: Verify `AcquireLink()` enforces argument, role assignment,
+ *   open-port, port-configuration, and baud-rate preconditions in order.
+ *
+ * Steps:
+ *   1. Call `AcquireLink()` progressively with `kNone` role, `nullptr` output,
+ *      unassigned role, unopened port, mismatched `applied_baud` (`0`), and
+ *      zero device `baud_rate`.
+ *
+ * Expected Value:
+ *   - Returns `kInvalidArgument`, `kInvalidArgument`, `kRoleNotAssigned`,
+ *     `kPortNotOpen`, `kPortConfigFailed`, and `kInvalidBaudRate`
+ *     respectively.
+ */
 TEST_F(DeviceManagerTest, AcquireLinkValidationAndConfigErrors) {
   ISerialLink* link = nullptr;
   EXPECT_EQ(CallAcquireLink(DeviceRole::kNone, &link),
@@ -419,9 +627,19 @@ TEST_F(DeviceManagerTest, AcquireLinkValidationAndConfigErrors) {
             ErrorCode::kInvalidBaudRate);
 }
 
-/*Subscription tests*/
-
-// if (subscriber == nullptr) -> if (std::find(...) == subscribers_.end())
+/**
+ * ID: TC-DEV-MGR-017
+ * Objective: Verify `Subscribe()` rejects null pointers and deduplicates
+ *   repeated subscriptions of the same observer.
+ *
+ * Steps:
+ *   1. Call `Subscribe(nullptr)`, then call `Subscribe(&sub)` twice and
+ *      trigger a state update on `"COM1"`.
+ *
+ * Expected Value:
+ *   - `Subscribe(nullptr)` returns `ErrorCode::kInvalidArgument`; duplicate
+ *     `Subscribe()` returns `kOk` and delivers the event only once.
+ */
 TEST_F(DeviceManagerTest, SubscribeRejectsNullptrAndIgnoresDuplicates) {
   EXPECT_EQ(manager_.Subscribe(nullptr), ErrorCode::kInvalidArgument);
 
@@ -434,6 +652,18 @@ TEST_F(DeviceManagerTest, SubscribeRejectsNullptrAndIgnoresDuplicates) {
   EXPECT_EQ(sub.events.size(), 1U);
 }
 
+/**
+ * ID: TC-DEV-MGR-018
+ * Objective: Verify `Unsubscribe()` stops future notifications for the removed
+ *   observer and safely ignores `nullptr`.
+ *
+ * Steps:
+ *   1. Subscribe `sub1` and `sub2`, call `Unsubscribe(&sub1)` and
+ *      `Unsubscribe(nullptr)`, then trigger a state update on `"COM1"`.
+ *
+ * Expected Value:
+ *   - `sub1` receives 0 events; `sub2` receives 1 event without crash.
+ */
 TEST_F(DeviceManagerTest, UnsubscribeStopsNotificationsAndIgnoresNullptr) {
   FakeDeviceSubscriber sub1;
   FakeDeviceSubscriber sub2;
@@ -450,8 +680,19 @@ TEST_F(DeviceManagerTest, UnsubscribeStopsNotificationsAndIgnoresNullptr) {
   EXPECT_EQ(sub2.events.size(), 1U);
 }
 
-// if (std::find(subscribers_.begin(), subscribers_.end(), subscriber) !=
-// subscribers_.end())
+/**
+ * ID: TC-DEV-MGR-019
+ * Objective: Verify a subscriber can safely call `Unsubscribe(this)` from
+ * inside its `Update()` callback without iterator invalidation.
+ *
+ * Steps:
+ *   1. Subscribe a self-unsubscribing observer and trigger two consecutive
+ *      `SetHealth()` updates on `"COM1"`.
+ *
+ * Expected Value:
+ *   - Observer is invoked only on the first update (`call_count == 1`) and
+ *     safely skipped on the second.
+ */
 TEST_F(DeviceManagerTest, SubscriberCanSafelyUnsubscribeDuringUpdate) {
   SelfUnsubscribingDeviceSubscriber sub(&manager_);
   ASSERT_EQ(manager_.Subscribe(&sub), ErrorCode::kOk);
@@ -462,10 +703,18 @@ TEST_F(DeviceManagerTest, SubscriberCanSafelyUnsubscribeDuringUpdate) {
   EXPECT_EQ(sub.call_count, 1);
 }
 
-/*Edge paths tests*/
-
-// if (target->second.role == role) / if (baud_rate != rate) / if (health !=
-// health)
+/**
+ * ID: TC-DEV-MGR-020
+ * Objective: Verify `SetRole()`, `SetBaudRate()`, and `SetHealth()` are no-ops
+ *   and emit no events when setting values identical to current state.
+ *
+ * Steps:
+ *   1. Subscribe a listener, seed `"COM1"` (`kDut`, `115200`, `kHealthy`), and
+ *      re-apply the exact same role, baud rate, and health.
+ *
+ * Expected Value:
+ *   - All calls return `ErrorCode::kOk` and zero events are emitted.
+ */
 TEST_F(DeviceManagerTest, SettingSameStateDoesNotEmitDuplicateNotifications) {
   FakeDeviceSubscriber sub;
   ASSERT_EQ(manager_.Subscribe(&sub), ErrorCode::kOk);
@@ -480,7 +729,18 @@ TEST_F(DeviceManagerTest, SettingSameStateDoesNotEmitDuplicateNotifications) {
   EXPECT_TRUE(sub.events.empty());
 }
 
-// if (role != DeviceRole::kNone && !target->second.supported)
+/**
+ * ID: TC-DEV-MGR-021
+ * Objective: Verify `SetRole()` allows clearing a role to `DeviceRole::kNone`
+ *   even on an unsupported device.
+ *
+ * Steps:
+ *   1. Seed an unsupported device on `"COM1"` and call
+ *      `SetRole("COM1", DeviceRole::kNone)`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kOk`.
+ */
 TEST_F(DeviceManagerTest, SettingNoneRoleOnUnsupportedDeviceSucceeds) {
   SeedDevice("COM1", "Unsupported USB", false, ConnectionState::kConnected,
              DeviceRole::kDut);
@@ -488,8 +748,18 @@ TEST_F(DeviceManagerTest, SettingNoneRoleOnUnsupportedDeviceSucceeds) {
   EXPECT_EQ(manager_.SetRole("COM1", DeviceRole::kNone), ErrorCode::kOk);
 }
 
-// if (device_name == found.device_name && supported == found.supported &&
-// connection_state == kConnected)
+/**
+ * ID: TC-DEV-MGR-022
+ * Objective: Verify `UpdateDevice()` suppresses `kUpdated` notifications when
+ *   a connected device's reported fields are unchanged.
+ *
+ * Steps:
+ *   1. Subscribe a listener, seed connected `"COM1"`, and call
+ *      `UpdateDevice()` with identical `DeviceState` fields.
+ *
+ * Expected Value:
+ *   - Zero events are emitted.
+ */
 TEST_F(DeviceManagerTest, UnchangedConnectedDeviceDoesNotEmitUpdate) {
   FakeDeviceSubscriber sub;
   ASSERT_EQ(manager_.Subscribe(&sub), ErrorCode::kOk);
@@ -505,7 +775,19 @@ TEST_F(DeviceManagerTest, UnchangedConnectedDeviceDoesNotEmitUpdate) {
   EXPECT_TRUE(sub.events.empty());
 }
 
-// if (!present && device.connection_state == ConnectionState::kConnected)
+/**
+ * ID: TC-DEV-MGR-023
+ * Objective: Verify `ScanPorts()` does not emit duplicate `kDisconnected`
+ *   events for devices already in `kDisconnected` state.
+ *
+ * Steps:
+ *   1. Subscribe a listener, seed `"COM998"` as `kDisconnected`, and run
+ *      `ScanPorts({{"vendor_id", "0x0483"}})`.
+ *
+ * Expected Value:
+ *   - `ScanPorts()` returns `ErrorCode::kOk` and emits no `kDisconnected`
+ *     event for `"COM998"`.
+ */
 TEST_F(DeviceManagerTest,
        AlreadyDisconnectedDeviceDoesNotEmitSecondDisconnect) {
   FakeDeviceSubscriber sub;
@@ -522,6 +804,18 @@ TEST_F(DeviceManagerTest,
   EXPECT_EQ(it, sub.events.end());
 }
 
+/**
+ * ID: TC-DEV-MGR-024
+ * Objective: Verify `DeviceManager`'s destructor closes all remaining open OS
+ *   port handles via RAII cleanup.
+ *
+ * Steps:
+ *   1. Seed an open temp handle on `"COM1"` inside a scoped `DeviceManager`,
+ *      capture the raw handle, and let the manager go out of scope.
+ *
+ * Expected Value:
+ *   - The underlying OS handle is closed after destruction.
+ */
 TEST_F(DeviceManagerTest, DestructorReleasesRemainingOpenPorts) {
   void* raw_handle = nullptr;
   {

@@ -1,3 +1,13 @@
+/**
+ * File: InjectorControllerUnit.cpp
+ * Test Suite: `InjectorControllerTest`
+ * Target: `stfuzz::core::adaptor::injector::InjectorController`
+ * Description: Unit tests verifying `InjectorController` RAII serial link
+ *   subscription lifecycle, raw string and `ConfigMap` command serialization,
+ *   incoming frame forwarding and filtering, handler registration, and error
+ *   propagation.
+ */
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -46,8 +56,19 @@ class FakeSerialLink final : public device_manager::ISerialLink {
   std::vector<std::string> written_frames;
 };
 
-/* Happy Paths */
-
+/**
+ * ID: TC-INJ-CTRL-001
+ * Objective: Verify RAII observer lifecycle: controller receives injector
+ * frames while alive and unsubscribes on destruction.
+ *
+ * Steps:
+ *   1. Register a message handler and emit a received `kInjector` frame while
+ *      controller is in scope.
+ *   2. Destroy controller (exit scope) and emit a second `kInjector` frame.
+ *
+ * Expected Value:
+ *   - Handler runs once while alive and is not invoked after destruction.
+ */
 TEST(InjectorControllerTest, SubscribesAndUnsubscribesFromSerialLinkLifecycle) {
   const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
   FakeSerialLink link;
@@ -69,6 +90,18 @@ TEST(InjectorControllerTest, SubscribesAndUnsubscribesFromSerialLinkLifecycle) {
   EXPECT_EQ(received_count, 1);
 }
 
+/**
+ * ID: TC-INJ-CTRL-002
+ * Objective: Verify `Send()` forwards a raw string payload directly to
+ *   `ISerialLink` targeting `DeviceRole::kInjector`.
+ *
+ * Steps:
+ *   1. Call `Send()` with an `AdaptorMessage` containing `"RAW_TEST_FRAME"`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kOk` and writes `"RAW_TEST_FRAME"` to the link as
+ *     `kInjector`.
+ */
 TEST(InjectorControllerTest, SendRawStringForwardsDirectlyToSerialLink) {
   const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
   FakeSerialLink link;
@@ -84,6 +117,20 @@ TEST(InjectorControllerTest, SendRawStringForwardsDirectlyToSerialLink) {
   EXPECT_EQ(link.sent_roles.front(), device_manager::DeviceRole::kInjector);
 }
 
+/**
+ * ID: TC-INJ-CTRL-003
+ * Objective: Verify `Send()` formats `ConfigMap` commands with 0 to 3
+ *   positional arguments (`<a0>`..`<a2>`) into serial frames.
+ *
+ * Steps:
+ *   1. Register 4 command templates (0 to 3 args) in `InjectorConfig`.
+ *   2. Call `Send()` sequentially with `ConfigMap` payloads supplying 0, 1,
+ *      2, and 3 arguments.
+ *
+ * Expected Value:
+ *   - All calls return `ErrorCode::kOk` and emit `"CMD0"`, `"CMD1:val0"`,
+ *     `"CMD2:val0:val1"`, and `"CMD3:val0:val1:val2"`.
+ */
 TEST(InjectorControllerTest, SendConfigMapSerializesWithZeroToThreeArgs) {
   InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
   ASSERT_EQ(config.SetParameter("test_cmd_0", "CMD0"), ErrorCode::kOk);
@@ -146,6 +193,23 @@ TEST(InjectorControllerTest, SendConfigMapSerializesWithZeroToThreeArgs) {
   }
 }
 
+/**
+ * ID: TC-INJ-CTRL-004
+ * Objective: Verify incoming hardware frames from `SerialLink` are wrapped into
+ *   `AdaptorMessage` and forwarded to the active upper-layer handler, and that
+ *   a new handler replaces the old one.
+ *
+ * Steps:
+ *   1. Register `handler1` via `SetMessageHandler()` and simulate an incoming
+ *      `kInjector` frame (`"INCOMING_FRAME_1"`) via `Update()`.
+ *   2. Replace it with `handler2` via `SetMessageHandler()` and simulate a
+ *      second incoming frame (`"INCOMING_FRAME_2"`).
+ *
+ * Expected Value:
+ *   - Both registrations return `ErrorCode::kOk`.
+ *   - `handler1` receives only `"INCOMING_FRAME_1"` (`code == kOk`);
+ *     `handler2` receives only `"INCOMING_FRAME_2"`.
+ */
 TEST(InjectorControllerTest,
      SetMessageHandlerReceivesIncomingFramesAndCanBeReplaced) {
   const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
@@ -185,8 +249,17 @@ TEST(InjectorControllerTest,
             "INCOMING_FRAME_2");
 }
 
-/* Error Paths */
-
+/**
+ * ID: TC-INJ-CTRL-005
+ * Objective: Verify `Send()` rejects an uninitialized `AdaptorMessage` without
+ *   writing to the serial link.
+ *
+ * Steps:
+ *   1. Call `Send()` with a default-constructed (empty) `AdaptorMessage`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kInvalidArgument` and writes no frames.
+ */
 TEST(InjectorControllerTest, SendRejectsEmptyVariantPayload) {
   const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
   FakeSerialLink link;
@@ -197,6 +270,17 @@ TEST(InjectorControllerTest, SendRejectsEmptyVariantPayload) {
   EXPECT_TRUE(link.written_frames.empty());
 }
 
+/**
+ * ID: TC-INJ-CTRL-006
+ * Objective: Verify `Send()` rejects a `ConfigMap` payload missing the
+ *   mandatory `"command"` key.
+ *
+ * Steps:
+ *   1. Call `Send()` with a `ConfigMap` containing only `{"arg0", "val0"}`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kInvalidArgument` and writes no frames.
+ */
 TEST(InjectorControllerTest, SendRejectsConfigMapWithoutCommandKey) {
   const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
   FakeSerialLink link;
@@ -209,6 +293,21 @@ TEST(InjectorControllerTest, SendRejectsConfigMapWithoutCommandKey) {
   EXPECT_TRUE(link.written_frames.empty());
 }
 
+/**
+ * ID: TC-INJ-CTRL-007
+ * Objective: Verify `Send()` aborts and propagates lookup errors when a
+ *   command key is unknown or a required argument is missing.
+ *
+ * Steps:
+ *   1. Call `Send()` with an unregistered command key
+ *      (`"non_existent_command"`).
+ *   2. Call `Send()` with a 1-arg command (`"test_cmd_needs_arg"`) while
+ *      omitting `"arg0"`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kKeyNotFound` and `ErrorCode::kMissingArgument`
+ *     respectively, with zero frames written.
+ */
 TEST(InjectorControllerTest, SendPropagatesSerializationFailureWithoutWriting) {
   InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
   ASSERT_EQ(config.SetParameter("test_cmd_needs_arg", "CMD:<a0>"),
@@ -217,12 +316,10 @@ TEST(InjectorControllerTest, SendPropagatesSerializationFailureWithoutWriting) {
   FakeSerialLink link;
   InjectorController controller(config, link);
 
-  // Unknown command -> kKeyNotFound
   AdaptorMessage unknown_cmd_msg;
   unknown_cmd_msg.data = ConfigMap{{"command", "non_existent_command"}};
   EXPECT_EQ(controller.Send(unknown_cmd_msg), ErrorCode::kKeyNotFound);
 
-  // Missing argument -> kMissingArgument
   AdaptorMessage missing_arg_msg;
   missing_arg_msg.data = ConfigMap{{"command", "test_cmd_needs_arg"}};
   EXPECT_EQ(controller.Send(missing_arg_msg), ErrorCode::kMissingArgument);
@@ -230,6 +327,18 @@ TEST(InjectorControllerTest, SendPropagatesSerializationFailureWithoutWriting) {
   EXPECT_TRUE(link.written_frames.empty());
 }
 
+/**
+ * ID: TC-INJ-CTRL-008
+ * Objective: Verify `Send()` propagates transport write failures returned by
+ *   `ISerialLink::Send()`.
+ *
+ * Steps:
+ *   1. Set `FakeSerialLink::write_result = ErrorCode::kWriteFailed` and call
+ *      `Send()` with a valid frame.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kWriteFailed`.
+ */
 TEST(InjectorControllerTest, SendPropagatesSerialLinkWriteError) {
   const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
   FakeSerialLink link;
@@ -242,6 +351,18 @@ TEST(InjectorControllerTest, SendPropagatesSerialLinkWriteError) {
   EXPECT_EQ(controller.Send(message), ErrorCode::kWriteFailed);
 }
 
+/**
+ * ID: TC-INJ-CTRL-009
+ * Objective: Verify `SetMessageHandler()` rejects `nullptr` and empty
+ *   `MessageHandler{}` callbacks.
+ *
+ * Steps:
+ *   1. Call `SetMessageHandler(nullptr)` and
+ *      `SetMessageHandler(MessageHandler{})`.
+ *
+ * Expected Value:
+ *   - Both calls return `ErrorCode::kCallbackNotSet`.
+ */
 TEST(InjectorControllerTest, SetMessageHandlerRejectsEmptyCallback) {
   const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
   FakeSerialLink link;
@@ -252,8 +373,18 @@ TEST(InjectorControllerTest, SetMessageHandlerRejectsEmptyCallback) {
             ErrorCode::kCallbackNotSet);
 }
 
-/* Edge Paths */
-
+/**
+ * ID: TC-INJ-CTRL-010
+ * Objective: Verify incoming frames received before any handler is registered
+ *   are safely ignored.
+ *
+ * Steps:
+ *   1. Without calling `SetMessageHandler()`, invoke `Update()` with a
+ *      received `kInjector` frame.
+ *
+ * Expected Value:
+ *   - Completes safely with no crash or exception.
+ */
 TEST(InjectorControllerTest, UpdateWithoutMessageHandlerDoesNotCrash) {
   const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
   FakeSerialLink link;
@@ -263,6 +394,19 @@ TEST(InjectorControllerTest, UpdateWithoutMessageHandlerDoesNotCrash) {
                     device_manager::DeviceRole::kInjector, "UNHANDLED_FRAME");
 }
 
+/**
+ * ID: TC-INJ-CTRL-011
+ * Objective: Verify `Update()` filters out outgoing echo frames (`kSent`) and
+ *   frames from non-injector roles (e.g., `kDut`).
+ *
+ * Steps:
+ *   1. Register a message handler.
+ *   2. Call `Update()` with (`kSent`, `kInjector`) and then with
+ *      (`kReceived`, `kDut`).
+ *
+ * Expected Value:
+ *   - Handler is not invoked for either frame.
+ */
 TEST(InjectorControllerTest, UpdateIgnoresSentFramesAndOtherRoles) {
   const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
   FakeSerialLink link;
@@ -274,11 +418,9 @@ TEST(InjectorControllerTest, UpdateIgnoresSentFramesAndOtherRoles) {
   }),
             ErrorCode::kOk);
 
-  // Should ignore kSent direction even with kInjector role
   controller.Update(device_manager::FrameDirection::kSent,
                     device_manager::DeviceRole::kInjector, "ECHO_FRAME");
 
-  // Should ignore kReceived direction if role is not kInjector
   controller.Update(device_manager::FrameDirection::kReceived,
                     device_manager::DeviceRole::kDut, "DUT_FRAME");
 

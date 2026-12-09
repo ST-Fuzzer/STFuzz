@@ -1,3 +1,12 @@
+/**
+ * File: MainWindowUnit.cpp
+ * Test Suite: `MainWindowTest`
+ * Target: `stfuzz::gui::main_window::MainWindow`
+ * Description: Unit tests verifying `MainWindow` initialization, step state
+ *   transitions, run load/unload control toggles, status badge and bar
+ *   updates, navigation button signals, and exit-run confirmation flow.
+ */
+
 #include <QtCore/qlist.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qtimer.h>
@@ -49,6 +58,20 @@ class MainWindowTest : public ::testing::Test {
   MainWindow window_;
 };
 
+/**
+ * ID: TC-MAIN-WIN-001
+ * Objective: Verify a newly constructed `MainWindow` starts with no active
+ *   run loaded, enables `"New Run"`, `"Open Run"`, and the first step button,
+ *   and disables `"Exit Run"` and all subsequent step buttons.
+ *
+ * Steps:
+ *   1. Inspect `window_.run_loaded()`, `NewRunButton()`, `OpenRunButton()`,
+ *      `ExitRunButton()`, and the 5 `StepButtons()` on a default `MainWindow`.
+ *
+ * Expected Value:
+ *   - `run_loaded()` is `false`; `new_run`, `open_run`, and `steps.at(0)` are
+ *     enabled, while `exit_run` and `steps.at(1..4)` are disabled.
+ */
 TEST_F(MainWindowTest, Initialization) {
   auto* new_btn = NewRunButton();
   auto* open_btn = OpenRunButton();
@@ -65,13 +88,26 @@ TEST_F(MainWindowTest, Initialization) {
   EXPECT_TRUE(open_btn->isEnabled());
   EXPECT_FALSE(exit_btn->isEnabled());
 
-  // Run name and path enabled, all other steps disabled
   EXPECT_TRUE(steps.at(0)->isEnabled());
   for (int i = 1; i < steps.size(); ++i) {
     EXPECT_FALSE(steps.at(i)->isEnabled());
   }
 }
 
+/**
+ * ID: TC-MAIN-WIN-002
+ * Objective: Verify `SetStepState()` updates both the target step button's
+ *   enabled state and its `step_status` label across `kNotDone`, `kDone`, and
+ *   `kLocked`.
+ *
+ * Steps:
+ *   1. Call `window_.SetStepState(Step::kDevices, StepState::kNotDone)`,
+ *      `StepState::kDone`, and `StepState::kLocked` sequentially.
+ *
+ * Expected Value:
+ *   - `kNotDone` enables `steps.at(1)` with status `"Not done"`; `kDone` keeps
+ *     it enabled with `"Done"`; `kLocked` disables it with `"Locked"`.
+ */
 TEST_F(MainWindowTest, SetStepState) {
   const QList<QPushButton*> steps = StepButtons();
   ASSERT_EQ(steps.size(), 5);
@@ -92,6 +128,23 @@ TEST_F(MainWindowTest, SetStepState) {
   EXPECT_EQ(status_1->text(), QString::fromUtf8("Locked"));
 }
 
+/**
+ * ID: TC-MAIN-WIN-003
+ * Objective: Verify `SetRunLoaded()` toggles toolbar run actions (`new_run`,
+ *   `open_run`, `exit_run`) and resets step button enablement when unloading a
+ *   run.
+ *
+ * Steps:
+ *   1. Mark `Step::kDevices` as `kDone` and call `window_.SetRunLoaded(true)`.
+ *   2. Call `window_.SetRunLoaded(false)`.
+ *
+ * Expected Value:
+ *   - With `true`, `run_loaded()` is `true`, `new_run` and `open_run` are
+ *     disabled, `exit_run` is enabled, and `steps.at(1)` remains enabled; with
+ *     `false`, `run_loaded()` is `false`, `new_run`, `open_run`, and
+ *     `steps.at(0)` are enabled, and `exit_run` and `steps.at(1..4)` are
+ *     disabled.
+ */
 TEST_F(MainWindowTest, SetRunLoaded) {
   auto* new_btn = NewRunButton();
   auto* open_btn = OpenRunButton();
@@ -123,6 +176,19 @@ TEST_F(MainWindowTest, SetRunLoaded) {
   }
 }
 
+/**
+ * ID: TC-MAIN-WIN-004
+ * Objective: Verify `SetRunStatus()` updates the header state badge, main
+ *   status message, and status bar state label.
+ *
+ * Steps:
+ *   1. Call `window_.SetRunStatus("Ready", "All required steps configured.")`.
+ *
+ * Expected Value:
+ *   - `StateBadge()` displays `"Ready"`, `StatusMessage()` displays
+ *     `"All required steps configured."`, and `StatusBarState()` displays
+ *     `"State: Ready"`.
+ */
 TEST_F(MainWindowTest, SetRunStatus) {
   auto* badge = StateBadge();
   auto* message = StatusMessage();
@@ -140,6 +206,20 @@ TEST_F(MainWindowTest, SetRunStatus) {
   EXPECT_EQ(bar_state->text(), QString::fromUtf8("State: Ready"));
 }
 
+/**
+ * ID: TC-MAIN-WIN-005
+ * Objective: Verify clicking `NewRunButton()` and enabled wizard step
+ *   buttons emits their corresponding navigation signals.
+ *
+ * Steps:
+ *   1. Attach `QSignalSpy` instances to `NewRunRequested`,
+ *      `RunNameAndPathRequested`, `DevicesRequested`, and `PacketsRequested`.
+ *   2. Click `NewRunButton()` and `steps.at(0)`, then unlock and click
+ *      `steps.at(1)` (`kDevices`) and `steps.at(4)` (`kPacketsConfiguration`).
+ *
+ * Expected Value:
+ *   - Each of the four signals is emitted exactly once (`count() == 1`).
+ */
 TEST_F(MainWindowTest, ButtonSignals) {
   auto* new_btn = NewRunButton();
   const QList<QPushButton*> steps = StepButtons();
@@ -166,6 +246,23 @@ TEST_F(MainWindowTest, ButtonSignals) {
   EXPECT_EQ(packets_step_spy.count(), 1);
 }
 
+/**
+ * ID: TC-MAIN-WIN-006
+ * Objective: Verify closing `MainWindow` without an active run succeeds
+ *   without emitting `ExitRunRequested`, whereas clicking `"Exit Run"` with a
+ *   loaded run prompts for confirmation and emits `ExitRunRequested` once
+ *   accepted.
+ *
+ * Steps:
+ *   1. Call `window_.close()` while no run is loaded.
+ *   2. Call `window_.SetRunLoaded(true)`, schedule confirmation of the active
+ *      `QMessageBox`, and click `ExitRunButton()`.
+ *
+ * Expected Value:
+ *   - `window_.close()` returns `true` with `exit_spy.count() == 0`; after
+ *     confirming the prompt on `"Exit Run"`, `ExitRunRequested` is emitted
+ *     once (`exit_spy.count() == 1`).
+ */
 TEST_F(MainWindowTest, ExitRun) {
   auto* exit_btn = ExitRunButton();
   ASSERT_NE(exit_btn, nullptr);
