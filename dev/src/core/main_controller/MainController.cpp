@@ -14,8 +14,8 @@ namespace {
 namespace dev = gui::devices_window;
 namespace dm = core::device_manager;
 namespace cmp = core::campaign;
+using dm::DeviceRole;
 using gui::style::Text;
-using utils::DeviceRole;
 using utils::ErrorCode;
 
 constexpr const char* kVendorId = "0x0483";
@@ -122,8 +122,8 @@ void MainController::RefreshPorts() {
     return;
   }
   QList<dev::PortInfo> ports;
-  for (const utils::DeviceState& device : devices_.ShowDevices()) {
-    if (device.connection_state != utils::ConnectionState::kConnected) {
+  for (const dm::DeviceState& device : devices_.ShowDevices()) {
+    if (device.connection_state != dm::ConnectionState::kConnected) {
       continue;
     }
     dev::PortInfo port;

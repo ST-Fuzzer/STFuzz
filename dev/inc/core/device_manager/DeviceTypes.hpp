@@ -4,7 +4,8 @@
 #include <string>
 
 namespace stfuzz {
-namespace utils {
+namespace core {
+namespace device_manager {
 
 enum class DeviceRole : std::uint8_t { kNone, kDut, kInjector, kSniffer };
 
@@ -24,5 +25,6 @@ struct DeviceState {
   std::uint32_t baud_rate = 115200;
 };
 
-}  // namespace utils
+}  // namespace device_manager
+}  // namespace core
 }  // namespace stfuzz
