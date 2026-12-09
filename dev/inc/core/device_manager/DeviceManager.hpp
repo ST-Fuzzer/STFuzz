@@ -41,16 +41,14 @@ class DeviceManager {
 
   [[nodiscard]] utils::ErrorCode OpenPort(const std::string& port_name);
   [[nodiscard]] utils::ErrorCode ClosePort(const std::string& port_name);
-  [[nodiscard]] utils::ErrorCode Subscribe(IDeviceSubscriber* subscriber);
-  void Unsubscribe(IDeviceSubscriber* subscriber);
+
   [[nodiscard]] static utils::ErrorCode SendFrame(void* handle,
                                                   const std::string& frame);
   [[nodiscard]] static utils::ErrorCode ReceiveFrame(void* handle,
                                                      std::string* frame);
-
-  [[nodiscard]] ISerialLink& GetLink(DeviceRole role) {
-    return *links_.at(role);
-  }
+  [[nodiscard]] utils::ErrorCode Subscribe(IDeviceSubscriber* subscriber);
+  void Unsubscribe(IDeviceSubscriber* subscriber);
+  [[nodiscard]] utils::ErrorCode GetLink(DeviceRole role, ISerialLink*& link);
 
  private:
   struct PortEntry {
@@ -59,8 +57,6 @@ class DeviceManager {
     std::unique_ptr<ISerialLink> link;
   };
 
-  [[nodiscard]] utils::ErrorCode AcquireLink(DeviceRole role,
-                                             ISerialLink** link);
   static void ReleasePort(PortEntry* entry);
   void UpdateDevice(const DeviceState& found);
   void NotifySubscribers(DeviceEvent event, const DeviceState& device);
