@@ -1,7 +1,7 @@
+#include "core/campaign/CampaignManager.hpp"
+
 #include <algorithm>
 #include <utility>
-
-#include "core/campaign/CampaignManager.hpp"
 
 namespace stfuzz {
 namespace core {
@@ -26,14 +26,18 @@ ErrorCode CampaignManager::Start(std::vector<std::string> frames) {
     stats_ = {frames.size(), 0, 0};
     old = std::move(worker_);
   }
-  if (old.joinable()) old.join();
+  if (old.joinable()) {
+    old.join();
+  }
   worker_ = std::thread(&CampaignManager::Run, this, std::move(frames));
   return ErrorCode::kOk;
 }
 
 ErrorCode CampaignManager::Pause() {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (state_ != CampaignState::kRunning) return ErrorCode::kInvalidState;
+  if (state_ != CampaignState::kRunning) {
+    return ErrorCode::kInvalidState;
+  }
   state_ = CampaignState::kPaused;
   return ErrorCode::kOk;
 }
@@ -41,7 +45,9 @@ ErrorCode CampaignManager::Pause() {
 ErrorCode CampaignManager::Resume() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (state_ != CampaignState::kPaused) return ErrorCode::kInvalidState;
+    if (state_ != CampaignState::kPaused) {
+      return ErrorCode::kInvalidState;
+    }
     state_ = CampaignState::kRunning;
   }
   cv_.notify_all();
@@ -58,7 +64,9 @@ ErrorCode CampaignManager::Stop() {
     old = std::move(worker_);
   }
   cv_.notify_all();
-  if (old.joinable()) old.join();
+  if (old.joinable()) {
+    old.join();
+  }
   return ErrorCode::kOk;
 }
 
@@ -77,7 +85,9 @@ void CampaignManager::Run(std::vector<std::string> frames) {
     {
       std::unique_lock<std::mutex> lock(mutex_);
       cv_.wait(lock, [this] { return state_ != CampaignState::kPaused; });
-      if (state_ == CampaignState::kStopped) return;
+      if (state_ == CampaignState::kStopped) {
+        return;
+      }
     }
 
     adaptor::AdaptorMessage message;
@@ -98,7 +108,9 @@ void CampaignManager::Run(std::vector<std::string> frames) {
   }
 
   std::lock_guard<std::mutex> lock(mutex_);
-  if (state_ != CampaignState::kStopped) state_ = CampaignState::kFinished;
+  if (state_ != CampaignState::kStopped) {
+    state_ = CampaignState::kFinished;
+  }
 }
 
 }  // namespace campaign

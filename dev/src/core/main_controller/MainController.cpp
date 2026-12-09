@@ -39,14 +39,43 @@ QString StateText(cmp::CampaignState state) {
   return Text("Not started");
 }
 
+dev::DeviceRole ToGui(DeviceRole role) {
+  switch (role) {
+    case DeviceRole::kDut:
+      return dev::DeviceRole::kDut;
+    case DeviceRole::kSniffer:
+      return dev::DeviceRole::kSniffer;
+    case DeviceRole::kInjector:
+    case DeviceRole::kNone:
+      break;
+  }
+  return dev::DeviceRole::kInjector;
+}
+
+DeviceRole ToCore(dev::DeviceRole role) {
+  switch (role) {
+    case dev::DeviceRole::kInjector:
+      return DeviceRole::kInjector;
+    case dev::DeviceRole::kDut:
+      return DeviceRole::kDut;
+    case dev::DeviceRole::kSniffer:
+      return DeviceRole::kSniffer;
+  }
+  return DeviceRole::kNone;
+}
+
 }  // namespace
 
 MainController::MainController(gui::main_window::MainWindow* main_window,
-                               QObject* parent)
-    : QObject(parent), main_window_(main_window) {
+                               dm::DeviceManager& devices,
+                               cmp::CampaignManager& campaign, QObject* parent)
+    : QObject(parent),
+      main_window_(main_window),
+      devices_(devices),
+      campaign_(campaign) {
   for (const DeviceRole role :
        {DeviceRole::kInjector, DeviceRole::kDut, DeviceRole::kSniffer}) {
-    infos_[role].role = role;
+    infos_[role].role = ToGui(role);
   }
   infos_[DeviceRole::kSniffer].link = dev::LinkState::kNotUsed;
 
@@ -69,9 +98,12 @@ void MainController::BindDevicesWindow(dev::DevicesWindow* window) {
   connect(window, &dev::DevicesWindow::RefreshPortsRequested, this,
           &MainController::RefreshPorts);
   connect(window, &dev::DevicesWindow::ConnectRequested, this,
-          &MainController::Connect);
+          [this](dev::DeviceRole role, const QString& port, int baud_rate,
+                 const QString& type) {
+            Connect(ToCore(role), port, baud_rate, type);
+          });
   connect(window, &dev::DevicesWindow::RemoveRequested, this,
-          &MainController::Remove);
+          [this](dev::DeviceRole role) { Remove(ToCore(role)); });
   RefreshPorts();
   for (const auto& entry : infos_) {
     window->SetDevice(entry.second);
@@ -91,9 +123,13 @@ void MainController::RefreshPorts() {
   }
   QList<dev::PortInfo> ports;
   for (const utils::DeviceState& device : devices_.ShowDevices()) {
+    if (device.connection_state != utils::ConnectionState::kConnected) {
+      continue;
+    }
     dev::PortInfo port;
     port.name = QString::fromStdString(device.port_name);
     port.description = QString::fromStdString(device.device_name);
+    port.supported = device.supported;
     ports.append(port);
   }
   if (window_ != nullptr) {
@@ -128,7 +164,7 @@ void MainController::Connect(DeviceRole role, const QString& port,
 }
 
 void MainController::Remove(DeviceRole role) {
-  ResetCampaign();
+  StopCampaign();
   dev::DeviceInfo& info = infos_[role];
   if (!info.port.isEmpty()) {
     const std::string port = info.port.toStdString();
@@ -136,7 +172,7 @@ void MainController::Remove(DeviceRole role) {
     static_cast<void>(devices_.SetRole(port, DeviceRole::kNone));
   }
   info = dev::DeviceInfo{};
-  info.role = role;
+  info.role = ToGui(role);
   if (role == DeviceRole::kSniffer) {
     info.link = dev::LinkState::kNotUsed;
   }
@@ -146,52 +182,52 @@ void MainController::Remove(DeviceRole role) {
 }
 
 void MainController::StartCampaign() {
-  if (Active()) return;
+  if (Active()) {
+    return;
+  }
 
   std::vector<std::string> frames;
   for (const QString& line :
        packets_text_.split(QChar(u'\n'), Qt::SkipEmptyParts)) {
     const QString frame = line.trimmed();
-    if (!frame.isEmpty()) frames.push_back(frame.toStdString());
+    if (!frame.isEmpty()) {
+      frames.push_back(frame.toStdString());
+    }
   }
 
-  dm::ISerialLink* link = nullptr;
-  const ErrorCode code = devices_.AcquireLink(DeviceRole::kInjector, &link);
-  if (!utils::IsOk(code) || frames.empty()) {
+  if (infos_[DeviceRole::kInjector].link != dev::LinkState::kConnected ||
+      frames.empty()) {
     main_window_->SetRunStatus(
         Text("Not started"),
         Text("Connect the Injector and configure the packets."));
     return;
   }
 
-  ResetCampaign();
-  const core::adaptor::InjectorConfig config(
-      core::adaptor::Device::kStm32wb55, core::adaptor::Protocol::kIeee802154);
-  injector_ = std::make_unique<core::adaptor::injector::InjectorController>(
-      config, *link);
-  campaign_ = std::make_unique<cmp::CampaignManager>(*injector_);
-  if (!utils::IsOk(campaign_->Start(std::move(frames)))) return;
+  if (!utils::IsOk(campaign_.Start(std::move(frames)))) {
+    return;
+  }
   timer_.start(kPollMs);
   Poll();
 }
 
 void MainController::PauseCampaign() {
-  if (campaign_) static_cast<void>(campaign_->Pause());
+  static_cast<void>(campaign_.Pause());
   Poll();
 }
 
 void MainController::ResumeCampaign() {
-  if (campaign_) static_cast<void>(campaign_->Resume());
+  static_cast<void>(campaign_.Resume());
   Poll();
 }
 
 void MainController::StopCampaign() {
-  if (campaign_) static_cast<void>(campaign_->Stop());
+  if (Active()) {
+    static_cast<void>(campaign_.Stop());
+  }
   Poll();
 }
 
 void MainController::ExitRun() {
-  ResetCampaign();
   for (const auto& entry : infos_) {
     Remove(entry.first);
   }
@@ -199,35 +235,29 @@ void MainController::ExitRun() {
   UpdateControls();
 }
 
-void MainController::ResetCampaign() {
-  timer_.stop();
-  campaign_.reset();
-  injector_.reset();
-}
-
 bool MainController::Active() const {
-  if (!campaign_) return false;
-  const cmp::CampaignState state = campaign_->State();
+  const cmp::CampaignState state = campaign_.State();
   return state == cmp::CampaignState::kRunning ||
          state == cmp::CampaignState::kPaused;
 }
 
 void MainController::Poll() {
-  if (campaign_) {
-    const cmp::CampaignStats stats = campaign_->Stats();
-    main_window_->SetRunStatus(StateText(campaign_->State()),
-                               Text("Sent %1 / %2, failed %3")
-                                   .arg(stats.sent)
-                                   .arg(stats.total)
-                                   .arg(stats.failed));
+  const cmp::CampaignState state = campaign_.State();
+  if (state != cmp::CampaignState::kIdle) {
+    const cmp::CampaignStats stats = campaign_.Stats();
+    main_window_->SetRunStatus(StateText(state), Text("Sent %1 / %2, failed %3")
+                                                     .arg(stats.sent)
+                                                     .arg(stats.total)
+                                                     .arg(stats.failed));
   }
-  if (!Active()) timer_.stop();
+  if (!Active()) {
+    timer_.stop();
+  }
   UpdateControls();
 }
 
 void MainController::UpdateControls() {
-  const cmp::CampaignState state =
-      campaign_ ? campaign_->State() : cmp::CampaignState::kIdle;
+  const cmp::CampaignState state = campaign_.State();
   main_window_->SetCampaignControls(!Active() && !packets_text_.isEmpty(),
                                     state == cmp::CampaignState::kRunning,
                                     state == cmp::CampaignState::kPaused,
@@ -235,7 +265,9 @@ void MainController::UpdateControls() {
 }
 
 void MainController::Log(const QString& message) {
-  if (window_ != nullptr) window_->AppendLog(message);
+  if (window_ != nullptr) {
+    window_->AppendLog(message);
+  }
 }
 
 }  // namespace controller

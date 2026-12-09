@@ -12,7 +12,8 @@ class IDeviceSubscriber {
  public:
   virtual ~IDeviceSubscriber() = default;
 
-  virtual void Update(utils::DeviceEvent event, const utils::DeviceState& device) = 0;
+  virtual void Update(utils::DeviceEvent event,
+                      const utils::DeviceState& device) = 0;
 };
 
 }  // namespace device_manager

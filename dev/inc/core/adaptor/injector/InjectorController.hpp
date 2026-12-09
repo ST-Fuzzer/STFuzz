@@ -4,9 +4,9 @@
 
 #include "core/adaptor/AdaptorConfigInterface.hpp"
 #include "core/adaptor/AdaptorInterface.hpp"
-#include "utils/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
 #include "core/device_manager/SerialLinkSubscriber.hpp"
+#include "utils/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
@@ -27,8 +27,7 @@ class InjectorController final : public IAdaptor,
   [[nodiscard]] stfuzz::utils::ErrorCode Send(
       const AdaptorMessage& message) override;
 
-  void Update(device_manager::FrameDirection direction,
-              utils::DeviceRole role,
+  void Update(device_manager::FrameDirection direction, utils::DeviceRole role,
               const std::string& frame) override;
 
  private:

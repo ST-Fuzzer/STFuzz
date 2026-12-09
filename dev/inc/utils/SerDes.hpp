@@ -1,3 +1,8 @@
+/**
+ * @file SerDes.hpp
+ * @brief Table-driven string serialization and deserialization.
+ */
+
 #pragma once
 
 #include <array>
@@ -13,8 +18,26 @@
 namespace stfuzz {
 namespace utils {
 
+/**
+ * @brief Builds and parses strings from templates stored in a table.
+ *
+ * Templates use `<>` as a placeholder. Escape literal brackets as `\<` and
+ * `\>`. The table is a `std::unordered_map<std::string, std::string>` or any
+ * range of entries with `key` and `value` members.
+ */
 class SerDes {
  public:
+  /**
+   * @brief Fills the placeholders of template @p key with @p args.
+   *
+   * @tparam Table Template table type.
+   * @tparam Args  Argument types, each convertible to `std::string_view`.
+   * @param[out] out   Result. Unchanged on failure.
+   * @param[in]  table Template table.
+   * @param[in]  key   Template to use.
+   * @param[in]  args  Values for the placeholders, in order.
+   * @return ErrorCode::kOk, or the reason it failed.
+   */
   template <typename Table, typename... Args>
   [[nodiscard]] static stfuzz::utils::ErrorCode Serialize(std::string& out,
                                                           const Table& table,
@@ -61,6 +84,17 @@ class SerDes {
     return stfuzz::utils::ErrorCode::kOk;
   }
 
+  /**
+   * @brief Extracts the placeholder values of template @p key from @p text.
+   *
+   * @tparam Table Template table type.
+   * @tparam Outs  Output types, each `std::string`.
+   * @param[in]  table Template table.
+   * @param[in]  key   Template to use.
+   * @param[in]  text  String to parse.
+   * @param[out] outs  Captured values, in order.
+   * @return ErrorCode::kOk, or the reason it failed.
+   */
   template <typename Table, typename... Outs>
   [[nodiscard]] static stfuzz::utils::ErrorCode Deserialize(
       const Table& table, std::string_view key, std::string_view text,
@@ -127,6 +161,15 @@ class SerDes {
   }
 
  private:
+  /**
+   * @brief Finds the template for @p key in @p table.
+   *
+   * @tparam Table Template table type.
+   * @param[out] fmt   View of the template. Valid while @p table is alive.
+   * @param[in]  table Template table.
+   * @param[in]  key   Template to look up.
+   * @return ErrorCode::kOk, or ErrorCode::kKeyNotFound.
+   */
   template <typename Table>
   [[nodiscard]] static stfuzz::utils::ErrorCode Find(std::string_view& fmt,
                                                      const Table& table,
@@ -151,6 +194,13 @@ class SerDes {
     }
   }
 
+  /**
+   * @brief Consumes literal text up to the next unescaped `<`.
+   *
+   * @param[in,out] fmt Template; the consumed literal is removed.
+   * @param[out]    out Receives the literal, with escapes resolved.
+   * @return false on a stray `>`, otherwise true.
+   */
   static bool TakeLiteral(std::string_view& fmt, std::string& out) {
     out.clear();
     while (!fmt.empty()) {

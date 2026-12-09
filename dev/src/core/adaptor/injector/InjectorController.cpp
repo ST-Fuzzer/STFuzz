@@ -20,8 +20,7 @@ namespace injector {
 
 namespace {
 
-constexpr utils::DeviceRole kInjectorRole =
-    utils::DeviceRole::kInjector;
+constexpr utils::DeviceRole kInjectorRole = utils::DeviceRole::kInjector;
 
 }
 

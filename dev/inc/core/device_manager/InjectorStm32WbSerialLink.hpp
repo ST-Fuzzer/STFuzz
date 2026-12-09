@@ -2,8 +2,8 @@
 
 #include <string>
 
-#include "utils/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
+#include "utils/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
@@ -14,7 +14,8 @@ class InjectorStm32WbSerialLink final : public ISerialLink {
  public:
   explicit InjectorStm32WbSerialLink(void* handle) : handle_(handle) {}
 
-  utils::ErrorCode Send(utils::DeviceRole role, const std::string& frame) override;
+  utils::ErrorCode Send(utils::DeviceRole role,
+                        const std::string& frame) override;
   utils::ErrorCode Receive(utils::DeviceRole role, std::string* frame) override;
 
  private:
