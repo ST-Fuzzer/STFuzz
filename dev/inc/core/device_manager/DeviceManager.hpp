@@ -20,7 +20,7 @@ class DeviceManager {
  public:
   using ConfigMap = std::unordered_map<std::string, std::string>;
 
-  DeviceManager() = default;
+  DeviceManager();
   ~DeviceManager();
 
   DeviceManager(const DeviceManager&) = delete;
@@ -41,12 +41,14 @@ class DeviceManager {
 
   [[nodiscard]] utils::ErrorCode OpenPort(const std::string& port_name);
   [[nodiscard]] utils::ErrorCode ClosePort(const std::string& port_name);
-  [[nodiscard]] utils::ErrorCode Subscribe(IDeviceSubscriber* subscriber);
-  void Unsubscribe(IDeviceSubscriber* subscriber);
+
   [[nodiscard]] static utils::ErrorCode SendFrame(void* handle,
                                                   const std::string& frame);
   [[nodiscard]] static utils::ErrorCode ReceiveFrame(void* handle,
                                                      std::string* frame);
+  [[nodiscard]] utils::ErrorCode Subscribe(IDeviceSubscriber* subscriber);
+  void Unsubscribe(IDeviceSubscriber* subscriber);
+  [[nodiscard]] utils::ErrorCode GetLink(DeviceRole role, ISerialLink*& link);
 
  private:
   struct PortEntry {
@@ -55,8 +57,6 @@ class DeviceManager {
     std::unique_ptr<ISerialLink> link;
   };
 
-  [[nodiscard]] utils::ErrorCode AcquireLink(DeviceRole role,
-                                             ISerialLink** link);
   static void ReleasePort(PortEntry* entry);
   void UpdateDevice(const DeviceState& found);
   void NotifySubscribers(DeviceEvent event, const DeviceState& device);
@@ -64,6 +64,7 @@ class DeviceManager {
   std::map<std::string, DeviceState> devices_;
   std::map<std::string, PortEntry> open_ports_;
   std::vector<IDeviceSubscriber*> subscribers_;
+  std::map<DeviceRole, std::unique_ptr<ISerialLink>> links_;
 };
 }  // namespace device_manager
 }  // namespace core
