@@ -24,6 +24,9 @@ using stfuzz::utils::ErrorCode;
 
 class FakeSerialLink final : public device_manager::ISerialLink {
  public:
+  void Attach(void* /*handle*/) override {}
+  void Detach(void* /*handle*/) override {}
+
   ErrorCode Send(device_manager::DeviceRole role,
                  const std::string& frame) override {
     sent_roles.push_back(role);
