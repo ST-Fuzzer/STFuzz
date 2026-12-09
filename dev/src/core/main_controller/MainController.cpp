@@ -67,8 +67,12 @@ DeviceRole ToCore(dev::DeviceRole role) {
 }  // namespace
 
 MainController::MainController(gui::main_window::MainWindow* main_window,
-                               QObject* parent)
-    : QObject(parent), main_window_(main_window) {
+                               dm::DeviceManager& devices,
+                               cmp::CampaignManager& campaign, QObject* parent)
+    : QObject(parent),
+      main_window_(main_window),
+      devices_(devices),
+      campaign_(campaign) {
   for (const DeviceRole role :
        {DeviceRole::kInjector, DeviceRole::kDut, DeviceRole::kSniffer}) {
     infos_[role].role = ToGui(role);
@@ -160,7 +164,7 @@ void MainController::Connect(DeviceRole role, const QString& port,
 }
 
 void MainController::Remove(DeviceRole role) {
-  ResetCampaign();
+  StopActive();
   dev::DeviceInfo& info = infos_[role];
   if (!info.port.isEmpty()) {
     const std::string port = info.port.toStdString();
@@ -187,43 +191,36 @@ void MainController::StartCampaign() {
     if (!frame.isEmpty()) frames.push_back(frame.toStdString());
   }
 
-  dm::ISerialLink* link = nullptr;
-  const ErrorCode code = devices_.AcquireLink(DeviceRole::kInjector, &link);
-  if (!utils::IsOk(code) || frames.empty()) {
+  if (infos_[DeviceRole::kInjector].link != dev::LinkState::kConnected ||
+      frames.empty()) {
     main_window_->SetRunStatus(
         Text("Not started"),
         Text("Connect the Injector and configure the packets."));
     return;
   }
 
-  ResetCampaign();
-  const core::adaptor::InjectorConfig config(
-      core::adaptor::Device::kStm32wb55, core::adaptor::Protocol::kIeee802154);
-  injector_ = std::make_unique<core::adaptor::injector::InjectorController>(
-      config, *link);
-  campaign_ = std::make_unique<cmp::CampaignManager>(*injector_);
-  if (!utils::IsOk(campaign_->Start(std::move(frames)))) return;
+  if (!utils::IsOk(campaign_.Start(std::move(frames)))) return;
   timer_.start(kPollMs);
   Poll();
 }
 
 void MainController::PauseCampaign() {
-  if (campaign_) static_cast<void>(campaign_->Pause());
+  static_cast<void>(campaign_.Pause());
   Poll();
 }
 
 void MainController::ResumeCampaign() {
-  if (campaign_) static_cast<void>(campaign_->Resume());
+  static_cast<void>(campaign_.Resume());
   Poll();
 }
 
 void MainController::StopCampaign() {
-  if (campaign_) static_cast<void>(campaign_->Stop());
+  static_cast<void>(campaign_.Stop());
   Poll();
 }
 
 void MainController::ExitRun() {
-  ResetCampaign();
+  StopActive();
   for (const auto& entry : infos_) {
     Remove(entry.first);
   }
@@ -231,35 +228,32 @@ void MainController::ExitRun() {
   UpdateControls();
 }
 
-void MainController::ResetCampaign() {
+void MainController::StopActive() {
   timer_.stop();
-  campaign_.reset();
-  injector_.reset();
+  if (Active()) static_cast<void>(campaign_.Stop());
 }
 
 bool MainController::Active() const {
-  if (!campaign_) return false;
-  const cmp::CampaignState state = campaign_->State();
+  const cmp::CampaignState state = campaign_.State();
   return state == cmp::CampaignState::kRunning ||
          state == cmp::CampaignState::kPaused;
 }
 
 void MainController::Poll() {
-  if (campaign_) {
-    const cmp::CampaignStats stats = campaign_->Stats();
-    main_window_->SetRunStatus(StateText(campaign_->State()),
-                               Text("Sent %1 / %2, failed %3")
-                                   .arg(stats.sent)
-                                   .arg(stats.total)
-                                   .arg(stats.failed));
+  const cmp::CampaignState state = campaign_.State();
+  if (state != cmp::CampaignState::kIdle) {
+    const cmp::CampaignStats stats = campaign_.Stats();
+    main_window_->SetRunStatus(StateText(state), Text("Sent %1 / %2, failed %3")
+                                                     .arg(stats.sent)
+                                                     .arg(stats.total)
+                                                     .arg(stats.failed));
   }
   if (!Active()) timer_.stop();
   UpdateControls();
 }
 
 void MainController::UpdateControls() {
-  const cmp::CampaignState state =
-      campaign_ ? campaign_->State() : cmp::CampaignState::kIdle;
+  const cmp::CampaignState state = campaign_.State();
   main_window_->SetCampaignControls(!Active() && !packets_text_.isEmpty(),
                                     state == cmp::CampaignState::kRunning,
                                     state == cmp::CampaignState::kPaused,

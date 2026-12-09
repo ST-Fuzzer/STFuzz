@@ -6,10 +6,7 @@
 #include <QtCore/qtimer.h>
 
 #include <map>
-#include <memory>
 
-#include "core/adaptor/injector/InjectorConfig.hpp"
-#include "core/adaptor/injector/InjectorController.hpp"
 #include "core/campaign/CampaignManager.hpp"
 #include "core/device_manager/DeviceManager.hpp"
 #include "gui/DevicesWindow.hpp"
@@ -23,8 +20,10 @@ class MainController : public QObject {
   Q_OBJECT
 
  public:
-  explicit MainController(gui::main_window::MainWindow* main_window,
-                          QObject* parent = nullptr);
+  MainController(gui::main_window::MainWindow* main_window,
+                 core::device_manager::DeviceManager& devices,
+                 core::campaign::CampaignManager& campaign,
+                 QObject* parent = nullptr);
 
   void BindDevicesWindow(gui::devices_window::DevicesWindow* window);
   void SetPacketsText(const QString& text);
@@ -39,7 +38,7 @@ class MainController : public QObject {
   void Connect(utils::DeviceRole role, const QString& port, int baud_rate,
                const QString& type);
   void Remove(utils::DeviceRole role);
-  void ResetCampaign();
+  void StopActive();
   bool Active() const;
   void Poll();
   void UpdateControls();
@@ -51,9 +50,8 @@ class MainController : public QObject {
   QString packets_text_;
   std::map<utils::DeviceRole, gui::devices_window::DeviceInfo> infos_;
 
-  core::device_manager::DeviceManager devices_;
-  std::unique_ptr<core::adaptor::injector::InjectorController> injector_;
-  std::unique_ptr<core::campaign::CampaignManager> campaign_;
+  core::device_manager::DeviceManager& devices_;
+  core::campaign::CampaignManager& campaign_;
 };
 
 }  // namespace controller
