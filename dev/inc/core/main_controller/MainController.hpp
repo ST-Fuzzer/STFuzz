@@ -38,7 +38,6 @@ class MainController : public QObject {
   void Connect(utils::DeviceRole role, const QString& port, int baud_rate,
                const QString& type);
   void Remove(utils::DeviceRole role);
-  void StopActive();
   bool Active() const;
   void Poll();
   void UpdateControls();

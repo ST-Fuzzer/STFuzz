@@ -164,7 +164,7 @@ void MainController::Connect(DeviceRole role, const QString& port,
 }
 
 void MainController::Remove(DeviceRole role) {
-  StopActive();
+  StopCampaign();
   dev::DeviceInfo& info = infos_[role];
   if (!info.port.isEmpty()) {
     const std::string port = info.port.toStdString();
@@ -215,22 +215,16 @@ void MainController::ResumeCampaign() {
 }
 
 void MainController::StopCampaign() {
-  static_cast<void>(campaign_.Stop());
+  if (Active()) static_cast<void>(campaign_.Stop());
   Poll();
 }
 
 void MainController::ExitRun() {
-  StopActive();
   for (const auto& entry : infos_) {
     Remove(entry.first);
   }
   packets_text_.clear();
   UpdateControls();
-}
-
-void MainController::StopActive() {
-  timer_.stop();
-  if (Active()) static_cast<void>(campaign_.Stop());
 }
 
 bool MainController::Active() const {
