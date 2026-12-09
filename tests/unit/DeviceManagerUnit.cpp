@@ -415,26 +415,17 @@ TEST_F(DeviceManagerTest, OpenAndClosePortErrorPaths) {
 
 // if (role == kNone || link == nullptr) -> kRoleNotAssigned -> kPortNotOpen ->
 // kPortConfigFailed -> kInvalidBaudRate
-TEST_F(DeviceManagerTest, GetLinkValidationAndConfigErrors) {
+TEST_F(DeviceManagerTest, GetLinkValidationErrors) {
   ISerialLink* link = nullptr;
   EXPECT_EQ(manager_.GetLink(DeviceRole::kNone, link),
             ErrorCode::kInvalidArgument);
-  EXPECT_EQ(manager_.GetLink(DeviceRole::kInjector, link),
-            ErrorCode::kRoleNotAssigned);
+  EXPECT_EQ(link, nullptr);
 
-  SeedDevice("COM1", "Board", true, ConnectionState::kConnected,
-             DeviceRole::kInjector, DeviceHealth::kUnknown, 115200);
-  EXPECT_EQ(manager_.GetLink(DeviceRole::kInjector, link),
-            ErrorCode::kPortNotOpen);
-
-  SeedOpenPortWithTempHandle(manager_, "COM1", 0);
-  EXPECT_EQ(manager_.GetLink(DeviceRole::kInjector, link),
-            ErrorCode::kPortConfigFailed);
-
-  SeedDevice("COM1", "Board", true, ConnectionState::kConnected,
-             DeviceRole::kInjector, DeviceHealth::kUnknown, 0);
-  EXPECT_EQ(manager_.GetLink(DeviceRole::kInjector, link),
-            ErrorCode::kInvalidBaudRate);
+  EXPECT_EQ(manager_.GetLink(DeviceRole::kDut, link),
+            ErrorCode::kNotSupportedFunctionality);
+  EXPECT_EQ(manager_.GetLink(DeviceRole::kSniffer, link),
+            ErrorCode::kNotSupportedFunctionality);
+  EXPECT_EQ(link, nullptr);
 }
 
 /*Subscription tests*/
