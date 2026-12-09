@@ -13,14 +13,14 @@
 #include "core/device_manager/SerialLinkInterface.hpp"
 #include "utils/ErrorCode.hpp"
 
-#if defined(__clang__)
+#ifdef __clang__
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wkeyword-macro"
 #endif
 #define private public  // NOLINT
 #include "core/device_manager/DeviceManager.hpp"
 #undef private
-#if defined(__clang__)
+#ifdef __clang__
 #pragma clang diagnostic pop
 #endif
 // clang-format on
@@ -162,7 +162,7 @@ class DeviceManagerTest : public ::testing::Test {
     ASSERT_NE(handle, nullptr);
     DeviceManager::PortEntry entry;
     entry.handle = handle;
-    entry.link = std::make_unique<InjectorStm32WbSerialLink>(handle);
+    entry.link = std::make_unique<InjectorStm32WbSerialLink>();
     entry.applied_baud = applied_baud;
     target.open_ports_.emplace(port_name, std::move(entry));
   }
@@ -192,6 +192,12 @@ class DeviceManagerTest : public ::testing::Test {
 TEST_F(DeviceManagerTest, InitialStateIsEmptyAndDisconnected) {
   EXPECT_TRUE(manager_.ShowDevices().empty());
   EXPECT_EQ(manager_.GetConnectionState(), ConnectionState::kDisconnected);
+}
+
+TEST_F(DeviceManagerTest, InitializesDetachedInjectorLinkInConstructor) {
+  ISerialLink& injector_link = manager_.GetLink(DeviceRole::kInjector);
+  EXPECT_EQ(injector_link.Send(DeviceRole::kInjector, "PING"),
+            ErrorCode::kPortNotOpen);
 }
 
 TEST_F(DeviceManagerTest, ShowDevicesAndGetDeviceReturnSeededDevices) {
@@ -269,13 +275,26 @@ TEST_F(DeviceManagerTest,
   EXPECT_FALSE(IsPortOpen("COM1"));
 }
 
+TEST_F(DeviceManagerTest, ClosePortDetachesHandleFromSerialLink) {
+  SeedDevice("COM1", "Board", true, ConnectionState::kConnected,
+             DeviceRole::kInjector, DeviceHealth::kHealthy, 115200);
+  SeedOpenPortWithTempHandle(manager_, "COM1", 115200);
+
+  ISerialLink& link = manager_.GetLink(DeviceRole::kInjector);
+  link.Attach(GetPortHandle(manager_, "COM1"));
+  ASSERT_EQ(link.Send(DeviceRole::kInjector, "PING"), ErrorCode::kOk);
+
+  EXPECT_EQ(manager_.ClosePort("COM1"), ErrorCode::kOk);
+  EXPECT_EQ(link.Send(DeviceRole::kInjector, "PING"), ErrorCode::kPortNotOpen);
+}
+
 TEST_F(DeviceManagerTest, AcquireLinkOutputsSerialLinkWhenReady) {
   SeedDevice("COM1", "Board", true, ConnectionState::kConnected,
-             DeviceRole::kDut, DeviceHealth::kHealthy, 115200);
+             DeviceRole::kInjector, DeviceHealth::kHealthy, 115200);
   SeedOpenPortWithTempHandle(manager_, "COM1", 115200);
 
   ISerialLink* link = nullptr;
-  EXPECT_EQ(CallAcquireLink(DeviceRole::kDut, &link), ErrorCode::kOk);
+  EXPECT_EQ(CallAcquireLink(DeviceRole::kInjector, &link), ErrorCode::kOk);
   EXPECT_NE(link, nullptr);
 }
 
@@ -400,22 +419,27 @@ TEST_F(DeviceManagerTest, AcquireLinkValidationAndConfigErrors) {
   ISerialLink* link = nullptr;
   EXPECT_EQ(CallAcquireLink(DeviceRole::kNone, &link),
             ErrorCode::kInvalidArgument);
-  EXPECT_EQ(CallAcquireLink(DeviceRole::kDut, nullptr),
+  EXPECT_EQ(CallAcquireLink(DeviceRole::kInjector, nullptr),
             ErrorCode::kInvalidArgument);
   EXPECT_EQ(CallAcquireLink(DeviceRole::kDut, &link),
+            ErrorCode::kNotSupportedFunctionality);
+  EXPECT_EQ(CallAcquireLink(DeviceRole::kSniffer, &link),
+            ErrorCode::kNotSupportedFunctionality);
+  EXPECT_EQ(CallAcquireLink(DeviceRole::kInjector, &link),
             ErrorCode::kRoleNotAssigned);
 
   SeedDevice("COM1", "Board", true, ConnectionState::kConnected,
-             DeviceRole::kDut, DeviceHealth::kUnknown, 115200);
-  EXPECT_EQ(CallAcquireLink(DeviceRole::kDut, &link), ErrorCode::kPortNotOpen);
+             DeviceRole::kInjector, DeviceHealth::kUnknown, 115200);
+  EXPECT_EQ(CallAcquireLink(DeviceRole::kInjector, &link),
+            ErrorCode::kPortNotOpen);
 
   SeedOpenPortWithTempHandle(manager_, "COM1", 0);
-  EXPECT_EQ(CallAcquireLink(DeviceRole::kDut, &link),
+  EXPECT_EQ(CallAcquireLink(DeviceRole::kInjector, &link),
             ErrorCode::kPortConfigFailed);
 
   SeedDevice("COM1", "Board", true, ConnectionState::kConnected,
-             DeviceRole::kDut, DeviceHealth::kUnknown, 0);
-  EXPECT_EQ(CallAcquireLink(DeviceRole::kDut, &link),
+             DeviceRole::kInjector, DeviceHealth::kUnknown, 0);
+  EXPECT_EQ(CallAcquireLink(DeviceRole::kInjector, &link),
             ErrorCode::kInvalidBaudRate);
 }
 
@@ -520,6 +544,25 @@ TEST_F(DeviceManagerTest,
                                         e.event == DeviceEvent::kDisconnected;
                                });
   EXPECT_EQ(it, sub.events.end());
+}
+
+TEST_F(DeviceManagerTest, ClosePortOnlyDetachesMatchingPortHandle) {
+  SeedDevice("COM1", "Injector Board", true, ConnectionState::kConnected,
+             DeviceRole::kInjector, DeviceHealth::kHealthy, 115200);
+  SeedDevice("COM2", "Other Board", true, ConnectionState::kConnected,
+             DeviceRole::kNone, DeviceHealth::kHealthy, 115200);
+  SeedOpenPortWithTempHandle(manager_, "COM1", 115200);
+  SeedOpenPortWithTempHandle(manager_, "COM2", 115200);
+
+  ISerialLink& link = manager_.GetLink(DeviceRole::kInjector);
+  link.Attach(GetPortHandle(manager_, "COM1"));
+
+  EXPECT_EQ(manager_.ClosePort("COM2"), ErrorCode::kOk);
+  EXPECT_EQ(link.Send(DeviceRole::kInjector, "STILL_ATTACHED"), ErrorCode::kOk);
+
+  EXPECT_EQ(manager_.ClosePort("COM1"), ErrorCode::kOk);
+  EXPECT_EQ(link.Send(DeviceRole::kInjector, "DETACHED"),
+            ErrorCode::kPortNotOpen);
 }
 
 TEST_F(DeviceManagerTest, DestructorReleasesRemainingOpenPorts) {

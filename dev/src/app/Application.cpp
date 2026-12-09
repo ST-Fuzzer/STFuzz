@@ -9,6 +9,8 @@
 namespace stfuzz {
 namespace app {
 
+// TODO(ST-181): Remove NOLINT once the methods below use members.
+// NOLINTBEGIN(readability-convert-member-functions-to-static)
 stfuzz::utils::ErrorCode Application::Initialize() {
   // TODO(ST-181): Create DeviceManager and the injector controller.
   return stfuzz::utils::ErrorCode::kOk;
@@ -22,6 +24,7 @@ stfuzz::utils::ErrorCode Application::Run() {
 void Application::Shutdown() {
   // TODO(ST-183): Destroy the injector controller, then DeviceManager.
 }
+// NOLINTEND(readability-convert-member-functions-to-static)
 
 }  // namespace app
 }  // namespace stfuzz
