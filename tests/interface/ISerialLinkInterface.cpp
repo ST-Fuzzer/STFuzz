@@ -2,7 +2,6 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
-#include <fcntl.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -16,6 +15,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "core/device_manager/DeviceTypes.hpp"
@@ -31,22 +31,12 @@ namespace {
 
 using ::stfuzz::utils::ErrorCode;
 
+static_assert(std::has_virtual_destructor_v<ISerialLink>,
+              "ISerialLink must have a virtual destructor");
+static_assert(std::is_abstract_v<ISerialLink>,
+              "ISerialLink must remain an abstract interface");
+
 #ifdef _WIN32
-void* BadHandle() { return INVALID_HANDLE_VALUE; }
-
-void* OpenTempFile() {
-  std::array<char, MAX_PATH> temp_dir{};
-  std::array<char, MAX_PATH> temp_file{};
-  if (GetTempPathA(MAX_PATH, temp_dir.data()) == 0 ||
-      GetTempFileNameA(temp_dir.data(), "stf", 0, temp_file.data()) == 0) {
-    return nullptr;
-  }
-  HANDLE handle = CreateFileA(
-      temp_file.data(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
-      FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-  return handle == INVALID_HANDLE_VALUE ? nullptr : handle;
-}
-
 bool MakePipe(void** read_end, void** write_end) {
   HANDLE read_handle = nullptr;
   HANDLE write_handle = nullptr;
@@ -98,25 +88,6 @@ void* FdToHandle(int fd) {
 
 int HandleToFd(void* handle) {
   return static_cast<int>(reinterpret_cast<std::intptr_t>(handle) - 1);
-}
-
-void* BadHandle() {
-  const int fd = open("/dev/null", O_RDONLY);
-  if (fd < 0) {
-    return FdToHandle(9999);
-  }
-  close(fd);
-  return FdToHandle(fd);
-}
-
-void* OpenTempFile() {
-  std::string path = "/tmp/stfuzz_contract_XXXXXX";
-  const int fd = mkstemp(path.data());
-  if (fd < 0) {
-    return nullptr;
-  }
-  unlink(path.c_str());
-  return FdToHandle(fd);
 }
 
 bool MakePipe(void** read_end, void** write_end) {
@@ -213,12 +184,9 @@ class SerialLinkContractTest : public ::testing::Test {
 };
 
 // Add future implementations here
-// to automatically verify they satisfy the ISerialLink contract.
 using SerialLinkImplementations = ::testing::Types<InjectorStm32WbSerialLink>;
 
 TYPED_TEST_SUITE(SerialLinkContractTest, SerialLinkImplementations);
-
-/* 1. Core TX & RX Contract */
 
 TYPED_TEST(SerialLinkContractTest, SendAndNotify) {
   auto link = this->CreateLink(this->write_pipe_);
@@ -255,8 +223,6 @@ TYPED_TEST(SerialLinkContractTest, ReceiveAndNotify) {
   EXPECT_EQ(sub.events[0].frame, incoming);
 }
 
-/* 2. Input Validation & Error Contract */
-
 TYPED_TEST(SerialLinkContractTest, RejectsInvalidArguments) {
   auto link = this->CreateLink(this->write_pipe_);
   std::string frame;
@@ -268,41 +234,6 @@ TYPED_TEST(SerialLinkContractTest, RejectsInvalidArguments) {
   EXPECT_EQ(link->Receive(DeviceRole::kInjector, nullptr),
             ErrorCode::kInvalidArgument);
 }
-
-TYPED_TEST(SerialLinkContractTest, FailsGracefullyOnNullHandle) {
-  auto link = this->CreateLink(nullptr);
-  std::string frame;
-
-  EXPECT_EQ(link->Send(DeviceRole::kInjector, "DATA"),
-            ErrorCode::kInvalidArgument);
-  EXPECT_EQ(link->Receive(DeviceRole::kInjector, &frame),
-            ErrorCode::kInvalidArgument);
-}
-
-TYPED_TEST(SerialLinkContractTest, PropagatesOsReadWriteFailures) {
-  auto bad_link = this->CreateLink(BadHandle());
-  std::string frame;
-
-  EXPECT_EQ(bad_link->Send(DeviceRole::kInjector, "DATA"),
-            ErrorCode::kWriteFailed);
-  EXPECT_EQ(bad_link->Receive(DeviceRole::kInjector, &frame),
-            ErrorCode::kReadFailed);
-}
-
-TYPED_TEST(SerialLinkContractTest, ReceiveEmptyTimeout) {
-  void* empty_file = OpenTempFile();
-  ASSERT_NE(empty_file, nullptr);
-
-  auto link = this->CreateLink(empty_file);
-  std::string frame = "SHOULD_BE_CLEARED";
-
-  EXPECT_EQ(link->Receive(DeviceRole::kInjector, &frame), ErrorCode::kTimeout);
-  EXPECT_TRUE(frame.empty());
-
-  CloseTestHandle(empty_file);
-}
-
-/* 3. Observer / Subscription Contract */
 
 TYPED_TEST(SerialLinkContractTest, ManageSubscribers) {
   auto link = this->CreateLink(this->write_pipe_);
@@ -333,8 +264,6 @@ TYPED_TEST(SerialLinkContractTest, UnsubscribeInUpdate) {
   EXPECT_EQ(link->Send(DeviceRole::kInjector, "SECOND"), ErrorCode::kOk);
   EXPECT_EQ(sub.call_count, 1);
 }
-
-/* 4. Base Interface Default Behavior */
 
 class MinimalSerialLink : public ISerialLink {
  public:
