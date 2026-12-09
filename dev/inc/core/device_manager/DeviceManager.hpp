@@ -20,7 +20,7 @@ class DeviceManager {
  public:
   using ConfigMap = std::unordered_map<std::string, std::string>;
 
-  DeviceManager() = default;
+  DeviceManager();
   ~DeviceManager();
 
   DeviceManager(const DeviceManager&) = delete;
@@ -48,6 +48,10 @@ class DeviceManager {
   [[nodiscard]] static utils::ErrorCode ReceiveFrame(void* handle,
                                                      std::string* frame);
 
+  [[nodiscard]] ISerialLink& GetLink(DeviceRole role) {
+    return *links_.at(role);
+  }
+
  private:
   struct PortEntry {
     void* handle = nullptr;
@@ -64,6 +68,7 @@ class DeviceManager {
   std::map<std::string, DeviceState> devices_;
   std::map<std::string, PortEntry> open_ports_;
   std::vector<IDeviceSubscriber*> subscribers_;
+  std::map<DeviceRole, std::unique_ptr<ISerialLink>> links_;
 };
 }  // namespace device_manager
 }  // namespace core
