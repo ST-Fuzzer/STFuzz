@@ -532,20 +532,15 @@ void DeviceManager::NotifySubscribers(DeviceEvent event,
   }
 }
 
-utils::ErrorCode DeviceManager::AcquireLink(DeviceRole role,
-                                            ISerialLink** link) {
-  if (role == DeviceRole::kNone || link == nullptr) {
+utils::ErrorCode DeviceManager::GetLink(DeviceRole role, ISerialLink*& link) {
+  if (role == DeviceRole::kNone) {
     return utils::ErrorCode::kInvalidArgument;
-  }
-
-  const auto link_entry = links_.find(role);
-  if (link_entry == links_.end()) {
-    return utils::ErrorCode::kNotSupportedFunctionality;
   }
 
   const auto device = std::find_if(
       devices_.begin(), devices_.end(),
       [role](const auto& entry) { return entry.second.role == role; });
+
   if (device == devices_.end()) {
     return utils::ErrorCode::kRoleNotAssigned;
   }
@@ -569,7 +564,7 @@ utils::ErrorCode DeviceManager::AcquireLink(DeviceRole role,
     entry.applied_baud = rate;
   }
 
-  *link = entry.link.get();
+  link = links_.at(role).get();
   return utils::ErrorCode::kOk;
 }
 
