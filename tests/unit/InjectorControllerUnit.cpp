@@ -9,9 +9,9 @@
 #include "core/adaptor/AdaptorInterface.hpp"
 #include "core/adaptor/injector/InjectorConfig.hpp"
 #include "core/adaptor/injector/InjectorController.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
 #include "core/device_manager/SerialLinkSubscriber.hpp"
-#include "utils/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
@@ -24,24 +24,28 @@ using stfuzz::utils::ErrorCode;
 
 class FakeSerialLink final : public device_manager::ISerialLink {
  public:
-  ErrorCode Send(utils::DeviceRole role, const std::string& frame) override {
+  void Attach(void* /*handle*/) override {}
+  void Detach(void* /*handle*/) override {}
+
+  ErrorCode Send(device_manager::DeviceRole role,
+                 const std::string& frame) override {
     sent_roles.push_back(role);
     written_frames.push_back(frame);
     return write_result;
   }
 
-  ErrorCode Receive(utils::DeviceRole /*role*/,
+  ErrorCode Receive(device_manager::DeviceRole /*role*/,
                     std::string* /*frame*/) override {
     return ErrorCode::kOk;
   }
 
   void EmitFrame(device_manager::FrameDirection direction,
-                 utils::DeviceRole role, const std::string& frame) {
+                 device_manager::DeviceRole role, const std::string& frame) {
     NotifyFrame(direction, role, frame);
   }
 
   ErrorCode write_result = ErrorCode::kOk;
-  std::vector<utils::DeviceRole> sent_roles;
+  std::vector<device_manager::DeviceRole> sent_roles;
   std::vector<std::string> written_frames;
 };
 
@@ -59,12 +63,12 @@ TEST(InjectorControllerTest, SubscribesAndUnsubscribesFromSerialLinkLifecycle) {
               ErrorCode::kOk);
 
     link.EmitFrame(device_manager::FrameDirection::kReceived,
-                   utils::DeviceRole::kInjector, "PING");
+                   device_manager::DeviceRole::kInjector, "PING");
     EXPECT_EQ(received_count, 1);
   }  // ~InjectorController() unsubscribes from link here
 
   link.EmitFrame(device_manager::FrameDirection::kReceived,
-                 utils::DeviceRole::kInjector, "PING_AFTER_DESTROY");
+                 device_manager::DeviceRole::kInjector, "PING_AFTER_DESTROY");
   EXPECT_EQ(received_count, 1);
 }
 
@@ -80,7 +84,7 @@ TEST(InjectorControllerTest, SendRawStringForwardsDirectlyToSerialLink) {
   EXPECT_EQ(controller.Send(message), ErrorCode::kOk);
   ASSERT_EQ(link.written_frames.size(), 1U);
   EXPECT_EQ(link.written_frames.front(), "RAW_TEST_FRAME");
-  EXPECT_EQ(link.sent_roles.front(), utils::DeviceRole::kInjector);
+  EXPECT_EQ(link.sent_roles.front(), device_manager::DeviceRole::kInjector);
 }
 
 TEST(InjectorControllerTest, SendConfigMapSerializesWithZeroToThreeArgs) {
@@ -102,7 +106,7 @@ TEST(InjectorControllerTest, SendConfigMapSerializesWithZeroToThreeArgs) {
     EXPECT_EQ(controller.Send(message), ErrorCode::kOk);
     ASSERT_EQ(link.written_frames.size(), 1U);
     EXPECT_EQ(link.written_frames.back(), "CMD0");
-    EXPECT_EQ(link.sent_roles.back(), utils::DeviceRole::kInjector);
+    EXPECT_EQ(link.sent_roles.back(), device_manager::DeviceRole::kInjector);
   }
 
   // 1 arg (arg1 == end)
@@ -112,7 +116,7 @@ TEST(InjectorControllerTest, SendConfigMapSerializesWithZeroToThreeArgs) {
     EXPECT_EQ(controller.Send(message), ErrorCode::kOk);
     ASSERT_EQ(link.written_frames.size(), 2U);
     EXPECT_EQ(link.written_frames.back(), "CMD1:val0");
-    EXPECT_EQ(link.sent_roles.back(), utils::DeviceRole::kInjector);
+    EXPECT_EQ(link.sent_roles.back(), device_manager::DeviceRole::kInjector);
   }
 
   // 2 args (arg2 == end)
@@ -126,7 +130,7 @@ TEST(InjectorControllerTest, SendConfigMapSerializesWithZeroToThreeArgs) {
     EXPECT_EQ(controller.Send(message), ErrorCode::kOk);
     ASSERT_EQ(link.written_frames.size(), 3U);
     EXPECT_EQ(link.written_frames.back(), "CMD2:val0:val1");
-    EXPECT_EQ(link.sent_roles.back(), utils::DeviceRole::kInjector);
+    EXPECT_EQ(link.sent_roles.back(), device_manager::DeviceRole::kInjector);
   }
 
   // 3 args (else branch)
@@ -141,7 +145,7 @@ TEST(InjectorControllerTest, SendConfigMapSerializesWithZeroToThreeArgs) {
     EXPECT_EQ(controller.Send(message), ErrorCode::kOk);
     ASSERT_EQ(link.written_frames.size(), 4U);
     EXPECT_EQ(link.written_frames.back(), "CMD3:val0:val1:val2");
-    EXPECT_EQ(link.sent_roles.back(), utils::DeviceRole::kInjector);
+    EXPECT_EQ(link.sent_roles.back(), device_manager::DeviceRole::kInjector);
   }
 }
 
@@ -160,7 +164,7 @@ TEST(InjectorControllerTest,
             ErrorCode::kOk);
 
   controller.Update(device_manager::FrameDirection::kReceived,
-                    utils::DeviceRole::kInjector, "INCOMING_FRAME_1");
+                    device_manager::DeviceRole::kInjector, "INCOMING_FRAME_1");
 
   ASSERT_EQ(handler1_messages.size(), 1U);
   EXPECT_EQ(handler1_messages.front().code, ErrorCode::kOk);
@@ -176,7 +180,7 @@ TEST(InjectorControllerTest,
             ErrorCode::kOk);
 
   controller.Update(device_manager::FrameDirection::kReceived,
-                    utils::DeviceRole::kInjector, "INCOMING_FRAME_2");
+                    device_manager::DeviceRole::kInjector, "INCOMING_FRAME_2");
 
   EXPECT_EQ(handler1_messages.size(), 1U);
   ASSERT_EQ(handler2_messages.size(), 1U);
@@ -259,7 +263,7 @@ TEST(InjectorControllerTest, UpdateWithoutMessageHandlerDoesNotCrash) {
   InjectorController controller(config, link);
 
   controller.Update(device_manager::FrameDirection::kReceived,
-                    utils::DeviceRole::kInjector, "UNHANDLED_FRAME");
+                    device_manager::DeviceRole::kInjector, "UNHANDLED_FRAME");
 }
 
 TEST(InjectorControllerTest, UpdateIgnoresSentFramesAndOtherRoles) {
@@ -275,11 +279,11 @@ TEST(InjectorControllerTest, UpdateIgnoresSentFramesAndOtherRoles) {
 
   // Should ignore kSent direction even with kInjector role
   controller.Update(device_manager::FrameDirection::kSent,
-                    utils::DeviceRole::kInjector, "ECHO_FRAME");
+                    device_manager::DeviceRole::kInjector, "ECHO_FRAME");
 
   // Should ignore kReceived direction if role is not kInjector
   controller.Update(device_manager::FrameDirection::kReceived,
-                    utils::DeviceRole::kDut, "DUT_FRAME");
+                    device_manager::DeviceRole::kDut, "DUT_FRAME");
 
   EXPECT_TRUE(received_messages.empty());
 }

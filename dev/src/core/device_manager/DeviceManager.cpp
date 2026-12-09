@@ -29,9 +29,9 @@
 #include <vector>
 
 #include "core/device_manager/DeviceSubscriber.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/InjectorStm32WbSerialLink.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
-#include "utils/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 #include "utils/SerDes.hpp"
 
@@ -166,7 +166,7 @@ std::string GetPortName(HDEVINFO device_info, SP_DEVINFO_DATA* device_data) {
   return {name.data()};
 }
 
-utils::ErrorCode ListSerialPorts(std::vector<utils::DeviceState>* devices,
+utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices,
                                  uint16_t expected_vendor_id) {
   GUID ports_guid{};
   DWORD guid_count = 0;
@@ -185,7 +185,7 @@ utils::ErrorCode ListSerialPorts(std::vector<utils::DeviceState>* devices,
   device_data.cbSize = sizeof(device_data);
   for (DWORD index = 0;
        SetupDiEnumDeviceInfo(device_info, index, &device_data) != 0; ++index) {
-    utils::DeviceState device;
+    DeviceState device;
     device.port_name = GetPortName(device_info, &device_data);
     if (device.port_name.rfind("COM", 0) != 0) {
       continue;
@@ -207,7 +207,7 @@ utils::ErrorCode ListSerialPorts(std::vector<utils::DeviceState>* devices,
         GetDeviceProperty(device_info, &device_data, SPDRP_HARDWAREID);
     device.supported = utils::IsOk(ParseVendorId(&vendor_id, hardware_id)) &&
                        vendor_id == expected_vendor_id;
-    device.connection_state = utils::ConnectionState::kConnected;
+    device.connection_state = ConnectionState::kConnected;
     devices->push_back(device);
   }
 
@@ -336,7 +336,7 @@ bool ParseHex16(const std::string& text, uint16_t* value) {
   return true;
 }
 
-utils::ErrorCode ListSerialPorts(std::vector<utils::DeviceState>* devices,
+utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices,
                                  uint16_t expected_vendor_id) {
   std::error_code ec;
   fs::directory_iterator it("/sys/class/tty", ec);
@@ -350,10 +350,10 @@ utils::ErrorCode ListSerialPorts(std::vector<utils::DeviceState>* devices,
       continue;
     }
 
-    utils::DeviceState device;
+    DeviceState device;
     device.port_name = "/dev/" + name;
     device.device_name = device.port_name;
-    device.connection_state = utils::ConnectionState::kConnected;
+    device.connection_state = ConnectionState::kConnected;
 
     fs::path usb_dir;
     if (FindUsbDeviceDir(entry.path() / "device", &usb_dir)) {
@@ -400,10 +400,21 @@ utils::ErrorCode ConfigurePort(void* handle, uint32_t baud_rate) {
 }
 #endif
 
-std::unique_ptr<ISerialLink> CreateSerialLink(void* handle) {
-  return std::make_unique<InjectorStm32WbSerialLink>(handle);
+std::unique_ptr<ISerialLink> CreateSerialLink(DeviceRole role) {
+  switch (role) {
+    case DeviceRole::kInjector:
+      return std::make_unique<InjectorStm32WbSerialLink>();
+    default:
+      return nullptr;  // TODO(nawalhussein): add the DUT and sniffer links.
+  }
 }
 }  // namespace
+
+DeviceManager::DeviceManager() {
+  links_.emplace(DeviceRole::kInjector,
+                 CreateSerialLink(DeviceRole::kInjector));
+  // TODO(nawalhussein): add the DUT and sniffer links.
+}
 
 DeviceManager::~DeviceManager() {
   for (auto& entry : open_ports_) {
@@ -510,8 +521,8 @@ utils::ErrorCode DeviceManager::ReceiveFrame(void* handle_ptr,
   return utils::ErrorCode::kOk;
 }
 
-void DeviceManager::NotifySubscribers(utils::DeviceEvent event,
-                                      const utils::DeviceState& device) {
+void DeviceManager::NotifySubscribers(DeviceEvent event,
+                                      const DeviceState& device) {
   const std::vector<IDeviceSubscriber*> snapshot = subscribers_;
   for (IDeviceSubscriber* subscriber : snapshot) {
     if (std::find(subscribers_.begin(), subscribers_.end(), subscriber) !=
@@ -521,15 +532,15 @@ void DeviceManager::NotifySubscribers(utils::DeviceEvent event,
   }
 }
 
-utils::ErrorCode DeviceManager::AcquireLink(utils::DeviceRole role,
-                                            ISerialLink** link) {
-  if (role == utils::DeviceRole::kNone || link == nullptr) {
+utils::ErrorCode DeviceManager::GetLink(DeviceRole role, ISerialLink*& link) {
+  if (role == DeviceRole::kNone) {
     return utils::ErrorCode::kInvalidArgument;
   }
 
   const auto device = std::find_if(
       devices_.begin(), devices_.end(),
       [role](const auto& entry) { return entry.second.role == role; });
+
   if (device == devices_.end()) {
     return utils::ErrorCode::kRoleNotAssigned;
   }
@@ -553,7 +564,7 @@ utils::ErrorCode DeviceManager::AcquireLink(utils::DeviceRole role,
     entry.applied_baud = rate;
   }
 
-  *link = entry.link.get();
+  link = links_.at(role).get();
   return utils::ErrorCode::kOk;
 }
 
@@ -565,55 +576,54 @@ utils::ErrorCode DeviceManager::ScanPorts(const ConfigMap& config) {
     return vendor_status;
   }
 
-  std::vector<utils::DeviceState> found;
+  std::vector<DeviceState> found;
   const utils::ErrorCode result = ListSerialPorts(&found, expected_vendor_id);
   if (!utils::IsOk(result)) {
     return result;
   }
 
-  for (const utils::DeviceState& device : found) {
+  for (const DeviceState& device : found) {
     UpdateDevice(device);
   }
 
   for (auto& entry : devices_) {
-    utils::DeviceState& device = entry.second;
+    DeviceState& device = entry.second;
     const bool present = std::any_of(found.begin(), found.end(),
-                                     [&entry](const utils::DeviceState& other) {
+                                     [&entry](const DeviceState& other) {
                                        return other.port_name == entry.first;
                                      });
-    if (!present &&
-        device.connection_state == utils::ConnectionState::kConnected) {
+    if (!present && device.connection_state == ConnectionState::kConnected) {
       static_cast<void>(ClosePort(entry.first));
-      device.connection_state = utils::ConnectionState::kDisconnected;
-      device.health = utils::DeviceHealth::kUnknown;
-      NotifySubscribers(utils::DeviceEvent::kDisconnected, device);
+      device.connection_state = ConnectionState::kDisconnected;
+      device.health = DeviceHealth::kUnknown;
+      NotifySubscribers(DeviceEvent::kDisconnected, device);
     }
   }
   return utils::ErrorCode::kOk;
 }
 
-void DeviceManager::UpdateDevice(const utils::DeviceState& found) {
+void DeviceManager::UpdateDevice(const DeviceState& found) {
   const auto existing = devices_.find(found.port_name);
   if (existing == devices_.end()) {
     devices_.emplace(found.port_name, found);
-    NotifySubscribers(utils::DeviceEvent::kAdded, found);
+    NotifySubscribers(DeviceEvent::kAdded, found);
     return;
   }
 
-  utils::DeviceState& device = existing->second;
+  DeviceState& device = existing->second;
   if (device.device_name == found.device_name &&
       device.supported == found.supported &&
-      device.connection_state == utils::ConnectionState::kConnected) {
+      device.connection_state == ConnectionState::kConnected) {
     return;
   }
   device.device_name = found.device_name;
   device.supported = found.supported;
-  device.connection_state = utils::ConnectionState::kConnected;
-  NotifySubscribers(utils::DeviceEvent::kUpdated, device);
+  device.connection_state = ConnectionState::kConnected;
+  NotifySubscribers(DeviceEvent::kUpdated, device);
 }
 
-std::vector<utils::DeviceState> DeviceManager::ShowDevices() const {
-  std::vector<utils::DeviceState> result;
+std::vector<DeviceState> DeviceManager::ShowDevices() const {
+  std::vector<DeviceState> result;
   result.reserve(devices_.size());
 
   for (const auto& entry : devices_) {
@@ -622,8 +632,8 @@ std::vector<utils::DeviceState> DeviceManager::ShowDevices() const {
   return result;
 }
 
-utils::ErrorCode DeviceManager::GetDevice(utils::DeviceRole role,
-                                          utils::DeviceState* device) const {
+utils::ErrorCode DeviceManager::GetDevice(DeviceRole role,
+                                          DeviceState* device) const {
   if (device == nullptr) {
     return utils::ErrorCode::kInvalidArgument;
   }
@@ -637,18 +647,17 @@ utils::ErrorCode DeviceManager::GetDevice(utils::DeviceRole role,
   return utils::ErrorCode::kOk;
 }
 
-utils::ConnectionState DeviceManager::GetConnectionState() const {
+ConnectionState DeviceManager::GetConnectionState() const {
   const bool connected =
       std::any_of(devices_.begin(), devices_.end(), [](const auto& entry) {
-        return entry.second.connection_state ==
-               utils::ConnectionState::kConnected;
+        return entry.second.connection_state == ConnectionState::kConnected;
       });
-  return connected ? utils::ConnectionState::kConnected
-                   : utils::ConnectionState::kDisconnected;
+  return connected ? ConnectionState::kConnected
+                   : ConnectionState::kDisconnected;
 }
 
 utils::ErrorCode DeviceManager::SetRole(const std::string& port_name,
-                                        utils::DeviceRole role) {
+                                        DeviceRole role) {
   const auto target = devices_.find(port_name);
   if (target == devices_.end()) {
     return utils::ErrorCode::kPortNotFound;
@@ -656,21 +665,21 @@ utils::ErrorCode DeviceManager::SetRole(const std::string& port_name,
   if (target->second.role == role) {
     return utils::ErrorCode::kOk;
   }
-  if (role != utils::DeviceRole::kNone && !target->second.supported) {
+  if (role != DeviceRole::kNone && !target->second.supported) {
     return utils::ErrorCode::kDeviceNotSupported;
   }
 
-  if (role != utils::DeviceRole::kNone) {
+  if (role != DeviceRole::kNone) {
     for (auto& entry : devices_) {
       if (entry.first != port_name && entry.second.role == role) {
-        entry.second.role = utils::DeviceRole::kNone;
-        NotifySubscribers(utils::DeviceEvent::kUpdated, entry.second);
+        entry.second.role = DeviceRole::kNone;
+        NotifySubscribers(DeviceEvent::kUpdated, entry.second);
       }
     }
   }
 
   target->second.role = role;
-  NotifySubscribers(utils::DeviceEvent::kUpdated, target->second);
+  NotifySubscribers(DeviceEvent::kUpdated, target->second);
   return utils::ErrorCode::kOk;
 }
 
@@ -689,20 +698,20 @@ utils::ErrorCode DeviceManager::SetBaudRate(const std::string& port_name,
 
   if (target->second.baud_rate != rate) {
     target->second.baud_rate = rate;
-    NotifySubscribers(utils::DeviceEvent::kUpdated, target->second);
+    NotifySubscribers(DeviceEvent::kUpdated, target->second);
   }
   return utils::ErrorCode::kOk;
 }
 
 utils::ErrorCode DeviceManager::SetHealth(const std::string& port_name,
-                                          utils::DeviceHealth health) {
+                                          DeviceHealth health) {
   const auto target = devices_.find(port_name);
   if (target == devices_.end()) {
     return utils::ErrorCode::kPortNotFound;
   }
   if (target->second.health != health) {
     target->second.health = health;
-    NotifySubscribers(utils::DeviceEvent::kUpdated, target->second);
+    NotifySubscribers(DeviceEvent::kUpdated, target->second);
   }
   return utils::ErrorCode::kOk;
 }
@@ -739,7 +748,17 @@ utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name) {
 
   PortEntry entry;
   entry.handle = handle;
-  entry.link = CreateSerialLink(handle);
+  const auto link = links_.find(target->second.role);
+  if (link != links_.end()) {
+    const uint32_t rate = target->second.baud_rate;
+    const utils::ErrorCode status = ConfigurePort(handle, rate);
+    if (!utils::IsOk(status)) {
+      ReleasePort(&entry);
+      return status;
+    }
+    entry.applied_baud = rate;
+    link->second->Attach(handle);
+  }
   open_ports_.emplace(port_name, std::move(entry));
   return utils::ErrorCode::kOk;
 }
@@ -748,6 +767,9 @@ utils::ErrorCode DeviceManager::ClosePort(const std::string& port_name) {
   const auto port = open_ports_.find(port_name);
   if (port == open_ports_.end()) {
     return utils::ErrorCode::kPortNotOpen;
+  }
+  for (auto& link : links_) {
+    link.second->Detach(port->second.handle);
   }
   ReleasePort(&port->second);
   open_ports_.erase(port);

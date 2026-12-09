@@ -3,17 +3,28 @@
 #include <string>
 
 #include "core/device_manager/DeviceManager.hpp"
-#include "utils/DeviceTypes.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
 namespace core {
 namespace device_manager {
 
-utils::ErrorCode InjectorStm32WbSerialLink::Send(utils::DeviceRole role,
+void InjectorStm32WbSerialLink::Attach(void* handle) { handle_ = handle; }
+
+void InjectorStm32WbSerialLink::Detach(void* handle) {
+  if (handle_ == handle) {
+    handle_ = nullptr;
+  }
+}
+
+utils::ErrorCode InjectorStm32WbSerialLink::Send(DeviceRole role,
                                                  const std::string& frame) {
-  if (role == utils::DeviceRole::kNone || frame.empty()) {
+  if (role == DeviceRole::kNone || frame.empty()) {
     return utils::ErrorCode::kInvalidArgument;
+  }
+  if (handle_ == nullptr) {
+    return utils::ErrorCode::kPortNotOpen;
   }
 
   const utils::ErrorCode result = DeviceManager::SendFrame(handle_, frame);
@@ -24,10 +35,13 @@ utils::ErrorCode InjectorStm32WbSerialLink::Send(utils::DeviceRole role,
   return utils::ErrorCode::kOk;
 }
 
-utils::ErrorCode InjectorStm32WbSerialLink::Receive(utils::DeviceRole role,
+utils::ErrorCode InjectorStm32WbSerialLink::Receive(DeviceRole role,
                                                     std::string* frame) {
-  if (role == utils::DeviceRole::kNone || frame == nullptr) {
+  if (role == DeviceRole::kNone || frame == nullptr) {
     return utils::ErrorCode::kInvalidArgument;
+  }
+  if (handle_ == nullptr) {
+    return utils::ErrorCode::kPortNotOpen;
   }
 
   const utils::ErrorCode result = DeviceManager::ReceiveFrame(handle_, frame);
