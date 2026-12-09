@@ -25,6 +25,7 @@ enum class HealthState { kUnknown, kAlive, kNoResponse };
 struct PortInfo {
   QString name;
   QString description;
+  bool supported = true;
 };
 
 struct DeviceInfo {
