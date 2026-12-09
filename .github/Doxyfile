@@ -1,0 +1,16 @@
+PROJECT_NAME      = "STFuzz"
+OUTPUT_DIRECTORY  = build/docs
+INPUT             = dev
+RECURSIVE         = YES
+FILE_PATTERNS     = *.hpp *.cpp
+STRIP_FROM_PATH   = dev
+EXTRACT_PRIVATE   = YES
+GENERATE_LATEX    = NO
+HAVE_DOT           = YES
+QUIET             = YES
+WARN_IF_UNDOCUMENTED = YES
+GENERATE_TREEVIEW     = YES
+DISABLE_INDEX         = NO
+FULL_SIDEBAR          = NO
+HTML_COLORSTYLE       = LIGHT
+HTML_EXTRA_STYLESHEET = external/doxygen-awesome-css/doxygen-awesome.css

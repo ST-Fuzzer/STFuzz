@@ -4,7 +4,10 @@ set -euo pipefail
 tidy_dir="build/tidy-db"
 mkdir -p "$tidy_dir"
 
-sed -E 's/ -mno-direct-extern-access(=[^ "]*)?//g' \
+# Remove a flag clang does not know, and the ccache prefix if CMake added one.
+sed -E \
+  -e 's/ -mno-direct-extern-access(=[^ "]*)?//g' \
+  -e 's/("command": ")[^" ]*ccache(\.exe)? /\1/' \
   build/compile_commands.json > "$tidy_dir/compile_commands.json"
 
 find dev tests -type f -name '*.cpp' -print0 |
