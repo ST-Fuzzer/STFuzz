@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QtCore/qobject.h>
-#include <QtCore/qpointer.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qtimer.h>
 
@@ -44,7 +43,7 @@ class MainController : public QObject {
   void Log(const QString& message);
 
   gui::main_window::MainWindow* main_window_;
-  QPointer<gui::devices_window::DevicesWindow> window_;
+  gui::devices_window::DevicesWindow* window_ = nullptr;
   QTimer timer_;
   QString packets_text_;
   std::map<utils::DeviceRole, gui::devices_window::DeviceInfo> infos_;
