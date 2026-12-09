@@ -536,35 +536,11 @@ utils::ErrorCode DeviceManager::GetLink(DeviceRole role, ISerialLink*& link) {
   if (role == DeviceRole::kNone) {
     return utils::ErrorCode::kInvalidArgument;
   }
-
-  const auto device = std::find_if(
-      devices_.begin(), devices_.end(),
-      [role](const auto& entry) { return entry.second.role == role; });
-
-  if (device == devices_.end()) {
-    return utils::ErrorCode::kRoleNotAssigned;
+  const auto entry = links_.find(role);
+  if (entry == links_.end()) {
+    return utils::ErrorCode::kNotSupportedFunctionality;
   }
-
-  const auto port = open_ports_.find(device->first);
-  if (port == open_ports_.end()) {
-    return utils::ErrorCode::kPortNotOpen;
-  }
-
-  const uint32_t rate = device->second.baud_rate;
-  if (rate == 0) {
-    return utils::ErrorCode::kInvalidBaudRate;
-  }
-
-  PortEntry& entry = port->second;
-  if (entry.applied_baud != rate) {
-    const utils::ErrorCode result = ConfigurePort(entry.handle, rate);
-    if (!utils::IsOk(result)) {
-      return result;
-    }
-    entry.applied_baud = rate;
-  }
-
-  link = links_.at(role).get();
+  link = entry->second.get();
   return utils::ErrorCode::kOk;
 }
 
