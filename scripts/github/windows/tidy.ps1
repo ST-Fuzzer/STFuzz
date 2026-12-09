@@ -4,6 +4,8 @@ $tidyDir = "build/tidy-db"
 New-Item -ItemType Directory -Force -Path $tidyDir | Out-Null
 
 $db = (Get-Content "build/compile_commands.json" -Raw) -replace '"?-mno-direct-extern-access(=[^\s"]*)?"?,?\s*', ''
+# Remove the ccache prefix if CMake added one to the compile commands.
+$db = $db -replace '("command":\s*")[^" ]*ccache(\.exe)?\s+', '$1'
 [System.IO.File]::WriteAllText("$PWD/$tidyDir/compile_commands.json", $db)
 
 $gxx = (Get-Command g++).Source
