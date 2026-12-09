@@ -182,13 +182,17 @@ void MainController::Remove(DeviceRole role) {
 }
 
 void MainController::StartCampaign() {
-  if (Active()) return;
+  if (Active()) {
+    return;
+  }
 
   std::vector<std::string> frames;
   for (const QString& line :
        packets_text_.split(QChar(u'\n'), Qt::SkipEmptyParts)) {
     const QString frame = line.trimmed();
-    if (!frame.isEmpty()) frames.push_back(frame.toStdString());
+    if (!frame.isEmpty()) {
+      frames.push_back(frame.toStdString());
+    }
   }
 
   if (infos_[DeviceRole::kInjector].link != dev::LinkState::kConnected ||
@@ -199,7 +203,9 @@ void MainController::StartCampaign() {
     return;
   }
 
-  if (!utils::IsOk(campaign_.Start(std::move(frames)))) return;
+  if (!utils::IsOk(campaign_.Start(std::move(frames)))) {
+    return;
+  }
   timer_.start(kPollMs);
   Poll();
 }
@@ -215,7 +221,9 @@ void MainController::ResumeCampaign() {
 }
 
 void MainController::StopCampaign() {
-  if (Active()) static_cast<void>(campaign_.Stop());
+  if (Active()) {
+    static_cast<void>(campaign_.Stop());
+  }
   Poll();
 }
 
@@ -242,7 +250,9 @@ void MainController::Poll() {
                                                      .arg(stats.total)
                                                      .arg(stats.failed));
   }
-  if (!Active()) timer_.stop();
+  if (!Active()) {
+    timer_.stop();
+  }
   UpdateControls();
 }
 
@@ -255,7 +265,9 @@ void MainController::UpdateControls() {
 }
 
 void MainController::Log(const QString& message) {
-  if (window_ != nullptr) window_->AppendLog(message);
+  if (window_ != nullptr) {
+    window_->AppendLog(message);
+  }
 }
 
 }  // namespace controller
