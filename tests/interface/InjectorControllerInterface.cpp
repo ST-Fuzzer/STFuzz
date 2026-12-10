@@ -49,6 +49,9 @@ static_assert(std::is_constructible_v<InjectorController, const IAdaptorConfig&,
 
 class DummySerialLink final : public device_manager::ISerialLink {
  public:
+  void Attach(void* /*handle*/) override {}
+  void Detach(void* /*handle*/) override {}
+
   ErrorCode Send(device_manager::DeviceRole /*role*/,
                  const std::string& /*frame*/) override {
     return ErrorCode::kNotSupportedFunctionality;

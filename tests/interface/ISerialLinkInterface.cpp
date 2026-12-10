@@ -176,7 +176,9 @@ class SerialLinkContractTest : public ::testing::Test {
   }
 
   std::unique_ptr<ISerialLink> CreateLink(void* handle) {
-    return std::make_unique<LinkType>(handle);
+    auto link = std::make_unique<LinkType>();
+    link->Attach(handle);
+    return link;
   }
 
   void* read_pipe_ = nullptr;
@@ -223,6 +225,25 @@ TYPED_TEST(SerialLinkContractTest, ReceiveAndNotify) {
   EXPECT_EQ(sub.events[0].frame, incoming);
 }
 
+TYPED_TEST(SerialLinkContractTest, AttachAndDetachLifecycle) {
+  std::unique_ptr<ISerialLink> link = std::make_unique<TypeParam>();
+  std::string frame;
+
+  ASSERT_EQ(link->Send(DeviceRole::kInjector, "UNATTACHED"),
+            ErrorCode::kPortNotOpen);
+  ASSERT_EQ(link->Receive(DeviceRole::kInjector, &frame),
+            ErrorCode::kPortNotOpen);
+
+  link->Attach(this->write_pipe_);
+  ASSERT_EQ(link->Send(DeviceRole::kInjector, "ATTACHED"), ErrorCode::kOk);
+  constexpr std::size_t kBufferSize = 64;
+  ASSERT_EQ(ReadSome(this->read_pipe_, kBufferSize), "ATTACHED");
+
+  link->Detach(this->write_pipe_);
+  EXPECT_EQ(link->Send(DeviceRole::kInjector, "DETACHED"),
+            ErrorCode::kPortNotOpen);
+}
+
 TYPED_TEST(SerialLinkContractTest, RejectsInvalidArguments) {
   auto link = this->CreateLink(this->write_pipe_);
   std::string frame;
@@ -267,6 +288,9 @@ TYPED_TEST(SerialLinkContractTest, UnsubscribeInUpdate) {
 
 class MinimalSerialLink : public ISerialLink {
  public:
+  void Attach(void* /*handle*/) override {}
+  void Detach(void* /*handle*/) override {}
+
   ErrorCode Send(DeviceRole /*role*/, const std::string& /*frame*/) override {
     return ErrorCode::kOk;
   }
