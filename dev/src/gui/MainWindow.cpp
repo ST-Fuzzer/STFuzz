@@ -7,11 +7,16 @@
 #include <QtCore/qlist.h>
 #include <QtCore/qlocale.h>
 #include <QtCore/qnamespace.h>
+#include <QtCore/qpoint.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qstringlist.h>
 #include <QtGui/qbrush.h>
 #include <QtGui/qcolor.h>
 #include <QtGui/qevent.h>
+#include <QtGui/qicon.h>
+#include <QtGui/qpainter.h>
+#include <QtGui/qpixmap.h>
+#include <QtGui/qrgb.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qcombobox.h>
 #include <QtWidgets/qfiledialog.h>
@@ -28,6 +33,7 @@
 #include <QtWidgets/qwidget.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -186,123 +192,6 @@ void AddSteps(QTreeWidgetItem* test_item, const TestRecord& test) {
   }
 }
 
-constexpr qsizetype kLengthBytes = 1;
-constexpr qsizetype kFrameControlBytes = 2;
-constexpr qsizetype kSequenceBytes = 1;
-constexpr qsizetype kPanIdBytes = 2;
-constexpr qsizetype kShortAddressBytes = 2;
-constexpr qsizetype kExtendedAddressBytes = 8;
-constexpr qsizetype kBitsPerByte = 8;
-constexpr unsigned int kByteBits = 8U;
-constexpr unsigned int kFrameTypeMask = 0x7U;
-constexpr unsigned int kSecurityBit = 0x0008U;
-constexpr unsigned int kPanCompressionBit = 0x0040U;
-constexpr unsigned int kDestinationShift = 10U;
-constexpr unsigned int kVersionShift = 12U;
-constexpr unsigned int kSourceShift = 14U;
-constexpr unsigned int kTwoBitMask = 0x3U;
-constexpr unsigned int kNoAddress = 0U;
-constexpr unsigned int kReservedAddress = 1U;
-constexpr unsigned int kShortAddress = 2U;
-constexpr unsigned int kLastParsedVersion = 1U;
-
-struct MacReader {
-  QByteArray rest;
-  PacketLayer layer;
-  bool cut = false;
-};
-
-unsigned int ByteAt(const QByteArray& bytes, qsizetype index) {
-  return static_cast<unsigned int>(static_cast<unsigned char>(bytes.at(index)));
-}
-
-QString JoinedHex(const QByteArray& bytes) {
-  return Text("0x") + QString::fromLatin1(bytes.toHex()).toUpper();
-}
-
-QString BitsText(qsizetype bytes) {
-  return Text("%1 bits").arg(bytes * kBitsPerByte);
-}
-
-bool TakeField(MacReader* reader, const char* name, qsizetype size) {
-  if (reader->cut || reader->rest.size() < size) {
-    reader->cut = true;
-    return false;
-  }
-  QByteArray value = reader->rest.left(size);
-  std::reverse(value.begin(), value.end());
-  reader->layer.fields.append({Text(name), JoinedHex(value), BitsText(size)});
-  reader->rest.remove(0, size);
-  return true;
-}
-
-void TakeAddress(MacReader* reader, const char* name, unsigned int mode) {
-  const qsizetype size =
-      mode == kShortAddress ? kShortAddressBytes : kExtendedAddressBytes;
-  if (TakeField(reader, name, size) &&
-      reader->layer.fields.back().value == Text("0xFFFF")) {
-    reader->layer.fields.back().size += Text(", broadcast");
-  }
-}
-
-QString FrameTypeText(unsigned int type) {
-  return Texts({"Beacon", "Data", "Acknowledgment", "MAC command"})
-      .value(static_cast<qsizetype>(type), Text("Reserved type"));
-}
-
-QString AddressModeText(unsigned int mode) {
-  return Texts({"no", "reserved", "short", "extended"})
-      .at(static_cast<qsizetype>(mode));
-}
-
-const char* TakeHeader(MacReader* reader, unsigned int control) {
-  const unsigned int destination = (control >> kDestinationShift) & kTwoBitMask;
-  const unsigned int source = (control >> kSourceShift) & kTwoBitMask;
-  const unsigned int version = (control >> kVersionShift) & kTwoBitMask;
-  reader->layer.fields.back().size +=
-      Text(", %1, %2 destination, %3 source")
-          .arg(FrameTypeText(control & kFrameTypeMask),
-               AddressModeText(destination), AddressModeText(source));
-  if (version > kLastParsedVersion || destination == kReservedAddress ||
-      source == kReservedAddress) {
-    return "Unparsed";
-  }
-  TakeField(reader, "Sequence number", kSequenceBytes);
-  if (destination != kNoAddress) {
-    TakeField(reader, "Destination PAN ID", kPanIdBytes);
-    TakeAddress(reader, "Destination address", destination);
-  }
-  if (source != kNoAddress) {
-    if (destination == kNoAddress || (control & kPanCompressionBit) == 0U) {
-      TakeField(reader, "Source PAN ID", kPanIdBytes);
-    }
-    TakeAddress(reader, "Source address", source);
-  }
-  return (control & kSecurityBit) != 0U ? "Security header and payload"
-                                        : "Payload";
-}
-
-QList<PacketLayer> MacLayers(const QByteArray& packet) {
-  if (packet.size() <= kLengthBytes) {
-    return {};
-  }
-  const QByteArray mac = packet.mid(kLengthBytes);
-  MacReader reader;
-  reader.layer.name = Text("MAC");
-  reader.rest = mac;
-  const char* rest_name = "Unparsed";
-  if (TakeField(&reader, "Frame control", kFrameControlBytes)) {
-    rest_name =
-        TakeHeader(&reader, ByteAt(mac, 0) | (ByteAt(mac, 1) << kByteBits));
-  }
-  if (!reader.rest.isEmpty()) {
-    reader.layer.fields.append({Text(reader.cut ? "Unparsed" : rest_name),
-                                JoinedHex(reader.rest),
-                                BitsText(reader.rest.size())});
-  }
-  return {reader.layer};
-}
-
 QByteArray PastedBytes(const QString& line) {
   QByteArray bytes;
   const QStringList tokens =
@@ -336,7 +225,6 @@ TestRecord TestFromPackets(const QString& packets_text) {
     }
     TestStep step;
     step.sent.bytes = PastedBytes(line);
-    step.sent.layers = MacLayers(step.sent.bytes);
     step.show_response = false;
     test.steps.append(step);
   }
@@ -642,7 +530,49 @@ void FillStatusBar(QStatusBar* bar) {
 
 }  // namespace
 
+namespace {
+
+constexpr int kAppIconSize = 512;
+constexpr QRgb kAppIconBackground = 0xFF1D385DU;
+constexpr QRgb kAppIconLetters = 0xFFFFFFFFU;
+constexpr std::array<QPoint, 10> kAppIconF{{{131, 146},
+                                            {271, 146},
+                                            {255, 198},
+                                            {167, 198},
+                                            {156, 232},
+                                            {228, 232},
+                                            {212, 282},
+                                            {140, 282},
+                                            {113, 366},
+                                            {61, 366}}};
+constexpr std::array<QPoint, 10> kAppIconZ{{{291, 146},
+                                            {451, 146},
+                                            {435, 198},
+                                            {306, 314},
+                                            {398, 314},
+                                            {381, 366},
+                                            {221, 366},
+                                            {238, 314},
+                                            {367, 198},
+                                            {275, 198}}};
+
+QIcon AppIcon() {
+  QPixmap pixmap(kAppIconSize, kAppIconSize);
+  pixmap.fill(QColor::fromRgb(kAppIconBackground));
+  QPainter painter(&pixmap);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(QColor::fromRgb(kAppIconLetters));
+  painter.drawPolygon(kAppIconF.data(), static_cast<int>(kAppIconF.size()));
+  painter.drawPolygon(kAppIconZ.data(), static_cast<int>(kAppIconZ.size()));
+  painter.end();
+  return QIcon(pixmap);
+}
+
+}  // namespace
+
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+  setWindowIcon(AppIcon());
   setWindowTitle(Text("STFuzz"));
   setStyleSheet(Text(style::MainWindowSheet()));
 
