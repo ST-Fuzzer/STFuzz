@@ -192,9 +192,7 @@ constexpr qsizetype kSequenceBytes = 1;
 constexpr qsizetype kPanIdBytes = 2;
 constexpr qsizetype kShortAddressBytes = 2;
 constexpr qsizetype kExtendedAddressBytes = 8;
-constexpr qsizetype kFcsBytes = 2;
 constexpr qsizetype kBitsPerByte = 8;
-constexpr int kFcsDigits = 4;
 constexpr unsigned int kByteBits = 8U;
 constexpr unsigned int kFrameTypeMask = 0x7U;
 constexpr unsigned int kSecurityBit = 0x0008U;
@@ -207,7 +205,6 @@ constexpr unsigned int kNoAddress = 0U;
 constexpr unsigned int kReservedAddress = 1U;
 constexpr unsigned int kShortAddress = 2U;
 constexpr unsigned int kLastParsedVersion = 1U;
-constexpr unsigned int kFcsPolynomial = 0x8408U;
 
 struct MacReader {
   QByteArray rest;
@@ -285,21 +282,6 @@ const char* TakeHeader(MacReader* reader, unsigned int control) {
                                         : "Payload";
 }
 
-unsigned int FrameCheck(const QByteArray& mac) {
-  unsigned int crc = 0U;
-  for (qsizetype i = 0; i < mac.size(); ++i) {
-    crc ^= ByteAt(mac, i);
-    for (unsigned int bit = 0U; bit < kByteBits; ++bit) {
-      const bool carry = (crc & 1U) != 0U;
-      crc >>= 1U;
-      if (carry) {
-        crc ^= kFcsPolynomial;
-      }
-    }
-  }
-  return crc;
-}
-
 QList<PacketLayer> MacLayers(const QByteArray& packet) {
   if (packet.size() <= kLengthBytes) {
     return {};
@@ -317,14 +299,6 @@ QList<PacketLayer> MacLayers(const QByteArray& packet) {
     reader.layer.fields.append({Text(reader.cut ? "Unparsed" : rest_name),
                                 JoinedHex(reader.rest),
                                 BitsText(reader.rest.size())});
-  }
-  if (static_cast<qsizetype>(ByteAt(packet, 0)) == mac.size() + kFcsBytes) {
-    const QString value = QString::number(FrameCheck(mac), kHexBase)
-                              .toUpper()
-                              .rightJustified(kFcsDigits, QChar(u'0'));
-    reader.layer.fields.append(
-        {Text("FCS"), Text("0x") + value,
-         BitsText(kFcsBytes) + Text(", calculated, added by radio")});
   }
   return {reader.layer};
 }
