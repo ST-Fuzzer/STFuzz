@@ -17,6 +17,9 @@ class ISerialLink {
  public:
   virtual ~ISerialLink() = default;
 
+  virtual void Attach(void* handle) = 0;
+  virtual void Detach(void* handle) = 0;
+
   [[nodiscard]] virtual utils::ErrorCode Send(DeviceRole role,
                                               const std::string& frame) = 0;
   [[nodiscard]] virtual utils::ErrorCode Receive(DeviceRole role,

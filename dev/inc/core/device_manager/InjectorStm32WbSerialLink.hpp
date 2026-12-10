@@ -12,13 +12,16 @@ namespace device_manager {
 
 class InjectorStm32WbSerialLink final : public ISerialLink {
  public:
-  explicit InjectorStm32WbSerialLink(void* handle) : handle_(handle) {}
+  InjectorStm32WbSerialLink() = default;
+
+  void Attach(void* handle) override;
+  void Detach(void* handle) override;
 
   utils::ErrorCode Send(DeviceRole role, const std::string& frame) override;
   utils::ErrorCode Receive(DeviceRole role, std::string* frame) override;
 
  private:
-  void* handle_;
+  void* handle_ = nullptr;
 };
 }  // namespace device_manager
 }  // namespace core
