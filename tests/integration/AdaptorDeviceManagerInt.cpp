@@ -200,15 +200,18 @@ class AdaptorDeviceManagerIntTest : public ::testing::Test {
     DeviceManager::PortEntry entry;
     entry.handle = handle_slot;
     entry.applied_baud = 115200;
-    entry.link = std::make_unique<InjectorStm32WbSerialLink>(handle_slot);
+    entry.link = std::make_unique<InjectorStm32WbSerialLink>();
     manager_.open_ports_.emplace(port_name, std::move(entry));
 
     // Ownership transferred to ~DeviceManager(); prevent TearDown double-close.
+    void* raw_handle = handle_slot;
     handle_slot = nullptr;
 
     ISerialLink* link = nullptr;
-    EXPECT_EQ(manager_.AcquireLink(DeviceRole::kInjector, &link),
-              ErrorCode::kOk);
+    EXPECT_EQ(manager_.GetLink(DeviceRole::kInjector, link), ErrorCode::kOk);
+    if (link != nullptr) {
+      link->Attach(raw_handle);
+    }
     return link;
   }
 
