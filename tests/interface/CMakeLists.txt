@@ -1,7 +1,7 @@
 add_executable(interface_test
 ISerialLinkInterface.cpp
-InjectorControllerInterface.cpp
-InjectorConfigInterface.cpp
+IAdaptorInterface.cpp
+IAdaptorConfigInterface.cpp
 )
 
 target_link_libraries(interface_test PRIVATE stfuzz_test_main)
