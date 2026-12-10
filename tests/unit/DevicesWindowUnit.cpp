@@ -355,6 +355,82 @@ TEST_F(DevicesWindowTest, OnlineStatusHintsAndContinueButton) {
   EXPECT_TRUE(continue_btn->isEnabled());
 }
 
+TEST_F(DevicesWindowTest, GraysOutUnsupportedPorts) {
+  auto* port_combo = PortCombo();
+  ASSERT_NE(port_combo, nullptr);
+
+  window_.SetPorts({
+      {QString::fromUtf8("COM1"), QString::fromUtf8("STLink"), true},
+      {QString::fromUtf8("COM2"), QString::fromUtf8("Unknown USB"), false},
+  });
+
+  ASSERT_EQ(port_combo->count(), 2);
+  EXPECT_EQ(port_combo->itemText(1),
+            QString::fromUtf8("COM2 \u2013 Unknown USB  (not supported)"));
+
+  auto* model = qobject_cast<QStandardItemModel*>(port_combo->model());
+  ASSERT_NE(model, nullptr);
+  EXPECT_TRUE(model->item(0)->isEnabled());
+  EXPECT_FALSE(model->item(1)->isEnabled());
+}
+
+TEST_F(DevicesWindowTest, SetDeviceForOtherRoleUpdatesPortAvailability) {
+  auto* port_combo = PortCombo();
+  ASSERT_NE(port_combo, nullptr);
+
+  window_.SetPorts({
+      {QString::fromUtf8("COM3"), QString()},
+      {QString::fromUtf8("COM4"), QString()},
+  });
+  ASSERT_EQ(port_combo->count(), 2);
+
+  // Currently viewing Injector (row 0); select COM3
+  port_combo->setCurrentIndex(0);
+  EXPECT_EQ(port_combo->currentData().toString(), QString::fromUtf8("COM3"));
+
+  // Update DUT (row 1) to use COM4 while Injector is still selected
+  window_.SetDevice({DeviceRole::kDut, QString::fromUtf8("COM4"), 115200,
+                     QString::fromUtf8("BLE"), LinkState::kConnected,
+                     HealthState::kAlive});
+
+  // COM3 stays selected for Injector, while COM4 becomes disabled
+  EXPECT_EQ(port_combo->currentData().toString(), QString::fromUtf8("COM3"));
+  EXPECT_EQ(port_combo->itemText(1),
+            QString::fromUtf8("COM4  (in use by the DUT)"));
+
+  auto* model = qobject_cast<QStandardItemModel*>(port_combo->model());
+  ASSERT_NE(model, nullptr);
+  EXPECT_TRUE(model->item(0)->isEnabled());
+  EXPECT_FALSE(model->item(1)->isEnabled());
+}
+
+TEST_F(DevicesWindowTest, RefreshPortsPreservesOrClearsCurrentSelection) {
+  auto* type_combo = TypeCombo();
+  auto* port_combo = PortCombo();
+  auto* connect_btn = FindButtonByText(QString::fromUtf8("Connect"));
+  ASSERT_NE(type_combo, nullptr);
+  ASSERT_NE(port_combo, nullptr);
+  ASSERT_NE(connect_btn, nullptr);
+
+  window_.SetPorts({
+      {QString::fromUtf8("COM1"), QString()},
+      {QString::fromUtf8("COM2"), QString()},
+  });
+  type_combo->setCurrentText(QString::fromUtf8("BLE"));
+  port_combo->setCurrentIndex(1);  // Select COM2
+  ASSERT_TRUE(connect_btn->isEnabled());
+
+  // Refresh with COM2 still present -> selection and Connect state preserved
+  window_.SetPorts({{QString::fromUtf8("COM2"), QString()}});
+  EXPECT_EQ(port_combo->currentData().toString(), QString::fromUtf8("COM2"));
+  EXPECT_TRUE(connect_btn->isEnabled());
+
+  // Refresh without COM2 -> selection cleared and Connect disabled
+  window_.SetPorts({{QString::fromUtf8("COM3"), QString()}});
+  EXPECT_EQ(port_combo->currentIndex(), -1);
+  EXPECT_FALSE(connect_btn->isEnabled());
+}
+
 TEST_F(DevicesWindowTest, AppendLogAndClear) {
   auto* log = ConnectionLog();
   auto* clear_btn = FindButtonByText(QString::fromUtf8("Clear"));
