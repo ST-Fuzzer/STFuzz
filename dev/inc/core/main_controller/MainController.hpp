@@ -8,9 +8,9 @@
 
 #include "core/campaign/CampaignManager.hpp"
 #include "core/device_manager/DeviceManager.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
 #include "gui/DevicesWindow.hpp"
 #include "gui/MainWindow.hpp"
-#include "utils/DeviceTypes.hpp"
 
 namespace stfuzz {
 namespace controller {
@@ -34,9 +34,9 @@ class MainController : public QObject {
 
  private:
   void RefreshPorts();
-  void Connect(utils::DeviceRole role, const QString& port, int baud_rate,
-               const QString& type);
-  void Remove(utils::DeviceRole role);
+  void Connect(core::device_manager::DeviceRole role, const QString& port,
+               int baud_rate, const QString& type);
+  void Remove(core::device_manager::DeviceRole role);
   bool Active() const;
   void Poll();
   void UpdateControls();
@@ -46,7 +46,8 @@ class MainController : public QObject {
   gui::devices_window::DevicesWindow* window_ = nullptr;
   QTimer timer_;
   QString packets_text_;
-  std::map<utils::DeviceRole, gui::devices_window::DeviceInfo> infos_;
+  std::map<core::device_manager::DeviceRole, gui::devices_window::DeviceInfo>
+      infos_;
 
   core::device_manager::DeviceManager& devices_;
   core::campaign::CampaignManager& campaign_;

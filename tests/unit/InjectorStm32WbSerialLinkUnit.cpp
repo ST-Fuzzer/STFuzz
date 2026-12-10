@@ -19,16 +19,15 @@
 #include <string>
 #include <vector>
 
+#include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
 #include "core/device_manager/SerialLinkSubscriber.hpp"
-#include "utils/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
 namespace core {
 namespace device_manager {
 namespace {
-using ::stfuzz::utils::DeviceRole;
 using ::stfuzz::utils::ErrorCode;
 
 #ifdef _WIN32
@@ -224,7 +223,8 @@ class SelfUnsubscribingSubscriber : public ISerialLinkSubscriber {
 /*Happy path tests*/
 
 TEST_F(InjectorStm32WbSerialLinkTest, SendAndWritesDataAndNotifiesSubscribers) {
-  InjectorStm32WbSerialLink link(write_pipe_);
+  InjectorStm32WbSerialLink link;
+  link.Attach(write_pipe_);
   FakeSerialLinkSubscriber sub;
   link.Subscribe(&sub);
 
@@ -244,7 +244,8 @@ TEST_F(InjectorStm32WbSerialLinkTest, SendAndWritesDataAndNotifiesSubscribers) {
 
 TEST_F(InjectorStm32WbSerialLinkTest,
        ReceiveHappyPathReadsDataAndClearsOldFrame) {
-  InjectorStm32WbSerialLink link(read_pipe_);
+  InjectorStm32WbSerialLink link;
+  link.Attach(read_pipe_);
   FakeSerialLinkSubscriber sub;
   link.Subscribe(&sub);
 
@@ -264,12 +265,34 @@ TEST_F(InjectorStm32WbSerialLinkTest,
   EXPECT_EQ(sub.events[0].frame, incoming);
 }
 
+TEST_F(InjectorStm32WbSerialLinkTest,
+       DetachStopsSendAndReceiveUntilReattached) {
+  InjectorStm32WbSerialLink link;
+  link.Attach(write_pipe_);
+  ASSERT_EQ(link.Send(DeviceRole::kInjector, "BEFORE_DETACH"), ErrorCode::kOk);
+  EXPECT_EQ(ReadSome(read_pipe_, 64), "BEFORE_DETACH");
+
+  link.Detach(write_pipe_);
+  std::string frame;
+  EXPECT_EQ(link.Send(DeviceRole::kInjector, "WHILE_DETACHED"),
+            ErrorCode::kPortNotOpen);
+  EXPECT_EQ(link.Receive(DeviceRole::kInjector, &frame),
+            ErrorCode::kPortNotOpen);
+
+  // Re-attach read end and verify communication works again
+  link.Attach(read_pipe_);
+  ASSERT_TRUE(WriteAll(write_pipe_, "AFTER_REATTACH"));
+  EXPECT_EQ(link.Receive(DeviceRole::kInjector, &frame), ErrorCode::kOk);
+  EXPECT_EQ(frame, "AFTER_REATTACH");
+}
+
 /*Error paths tests*/
 
 // if (role == DeviceRole::kNone || frame.empty())
 TEST_F(InjectorStm32WbSerialLinkTest,
        SendReturnsInvalidArgumentWhenRoleIsNone) {
-  InjectorStm32WbSerialLink link(write_pipe_);
+  InjectorStm32WbSerialLink link;
+  link.Attach(write_pipe_);
 
   EXPECT_EQ(link.Send(DeviceRole::kNone, "VALID_FRAME"),
             ErrorCode::kInvalidArgument);
@@ -278,7 +301,8 @@ TEST_F(InjectorStm32WbSerialLinkTest,
 
 // if (write fails || written == 0)
 TEST_F(InjectorStm32WbSerialLinkTest, SendReturnsWriteFailedOnInvalidHandle) {
-  InjectorStm32WbSerialLink link(BadHandle());
+  InjectorStm32WbSerialLink link;
+  link.Attach(BadHandle());
 
   EXPECT_EQ(link.Send(DeviceRole::kDut, "DATA"), ErrorCode::kWriteFailed);
 }
@@ -286,7 +310,8 @@ TEST_F(InjectorStm32WbSerialLinkTest, SendReturnsWriteFailedOnInvalidHandle) {
 // if (role == DeviceRole::kNone || frame == nullptr)
 TEST_F(InjectorStm32WbSerialLinkTest,
        ReceiveReturnsInvalidArgumentWhenRoleIsNone) {
-  InjectorStm32WbSerialLink link(read_pipe_);
+  InjectorStm32WbSerialLink link;
+  link.Attach(read_pipe_);
   std::string frame;
 
   EXPECT_EQ(link.Receive(DeviceRole::kNone, &frame),
@@ -297,7 +322,8 @@ TEST_F(InjectorStm32WbSerialLinkTest,
 
 // if (read fails)
 TEST_F(InjectorStm32WbSerialLinkTest, ReceiveReturnsReadFailedOnInvalidHandle) {
-  InjectorStm32WbSerialLink link(BadHandle());
+  InjectorStm32WbSerialLink link;
+  link.Attach(BadHandle());
   std::string frame;
 
   EXPECT_EQ(link.Receive(DeviceRole::kDut, &frame), ErrorCode::kReadFailed);
@@ -308,7 +334,8 @@ TEST_F(InjectorStm32WbSerialLinkTest, ReceiveReturnsTimeoutWhenZeroBytesRead) {
   void* empty_file = OpenTempFile();
   ASSERT_NE(empty_file, nullptr);
 
-  InjectorStm32WbSerialLink link(empty_file);
+  InjectorStm32WbSerialLink link;
+  link.Attach(empty_file);
   std::string frame = "SHOULD_BE_CLEARED";
 
   EXPECT_EQ(link.Receive(DeviceRole::kDut, &frame), ErrorCode::kTimeout);
@@ -319,7 +346,8 @@ TEST_F(InjectorStm32WbSerialLinkTest, ReceiveReturnsTimeoutWhenZeroBytesRead) {
 
 /*Subscription tests*/
 TEST_F(InjectorStm32WbSerialLinkTest, SubscribeIgnoresNullptrAndDuplicates) {
-  InjectorStm32WbSerialLink link(write_pipe_);
+  InjectorStm32WbSerialLink link;
+  link.Attach(write_pipe_);
   FakeSerialLinkSubscriber sub;
 
   link.Subscribe(nullptr);
@@ -336,7 +364,8 @@ TEST_F(InjectorStm32WbSerialLinkTest, SubscribeIgnoresNullptrAndDuplicates) {
 }
 
 TEST_F(InjectorStm32WbSerialLinkTest, UnsubscribeStopsNotifications) {
-  InjectorStm32WbSerialLink link(write_pipe_);
+  InjectorStm32WbSerialLink link;
+  link.Attach(write_pipe_);
   FakeSerialLinkSubscriber sub1;
   FakeSerialLinkSubscriber sub2;
 
@@ -352,6 +381,32 @@ TEST_F(InjectorStm32WbSerialLinkTest, UnsubscribeStopsNotifications) {
   EXPECT_EQ(sub2.events[0].frame, "FRAME_1");
 }
 
+TEST_F(InjectorStm32WbSerialLinkTest,
+       SubscribersPersistAcrossDetachAndReattach) {
+  void* read_pipe_2 = nullptr;
+  void* write_pipe_2 = nullptr;
+  ASSERT_TRUE(MakePipe(&read_pipe_2, &write_pipe_2));
+
+  InjectorStm32WbSerialLink link;
+  FakeSerialLinkSubscriber sub;
+  link.Subscribe(&sub);
+
+  link.Attach(write_pipe_);
+  ASSERT_EQ(link.Send(DeviceRole::kInjector, "FIRST_SESSION"), ErrorCode::kOk);
+  link.Detach(write_pipe_);
+
+  link.Attach(write_pipe_2);
+  ASSERT_EQ(link.Send(DeviceRole::kInjector, "SECOND_SESSION"), ErrorCode::kOk);
+
+  ASSERT_EQ(sub.events.size(), 2U);
+  EXPECT_EQ(sub.events[0].frame, "FIRST_SESSION");
+  EXPECT_EQ(sub.events[1].frame, "SECOND_SESSION");
+  EXPECT_EQ(ReadSome(read_pipe_2, 64), "SECOND_SESSION");
+
+  CloseTestHandle(read_pipe_2);
+  CloseTestHandle(write_pipe_2);
+}
+
 /*Edge paths tests*/
 TEST_F(InjectorStm32WbSerialLinkTest, ReceiveHandlesExactChunkSizeMultiple) {
   // Use a temporary file instead of a pipe so EOF returns read = 0 like a
@@ -363,7 +418,8 @@ TEST_F(InjectorStm32WbSerialLinkTest, ReceiveHandlesExactChunkSizeMultiple) {
   ASSERT_TRUE(WriteAll(file_handle, large_frame));
   ASSERT_TRUE(Rewind(file_handle));
 
-  InjectorStm32WbSerialLink link(file_handle);
+  InjectorStm32WbSerialLink link;
+  link.Attach(file_handle);
   std::string received_frame;
   EXPECT_EQ(link.Receive(DeviceRole::kDut, &received_frame), ErrorCode::kOk);
   EXPECT_EQ(received_frame.size(), 2048U);
@@ -373,18 +429,47 @@ TEST_F(InjectorStm32WbSerialLinkTest, ReceiveHandlesExactChunkSizeMultiple) {
 }
 
 TEST_F(InjectorStm32WbSerialLinkTest,
-       SendAndReceiveFailGracefullyOnNullHandle) {
-  InjectorStm32WbSerialLink link(nullptr);
+       SendAndReceiveReturnPortNotOpenWhenDetachedOrNull) {
+  InjectorStm32WbSerialLink link;
   std::string frame;
 
-  EXPECT_EQ(link.Send(DeviceRole::kDut, "DATA"), ErrorCode::kInvalidArgument);
-  EXPECT_EQ(link.Receive(DeviceRole::kDut, &frame),
+  EXPECT_EQ(link.Send(DeviceRole::kDut, "DATA"), ErrorCode::kPortNotOpen);
+  EXPECT_EQ(link.Receive(DeviceRole::kDut, &frame), ErrorCode::kPortNotOpen);
+
+  link.Attach(nullptr);
+  EXPECT_EQ(link.Send(DeviceRole::kDut, "DATA"), ErrorCode::kPortNotOpen);
+  EXPECT_EQ(link.Receive(DeviceRole::kDut, &frame), ErrorCode::kPortNotOpen);
+}
+
+TEST_F(InjectorStm32WbSerialLinkTest,
+       ArgumentValidationTakesPrecedenceOverDetachedState) {
+  InjectorStm32WbSerialLink link;
+  std::string frame;
+
+  EXPECT_EQ(link.Send(DeviceRole::kNone, "DATA"), ErrorCode::kInvalidArgument);
+  EXPECT_EQ(link.Send(DeviceRole::kDut, ""), ErrorCode::kInvalidArgument);
+  EXPECT_EQ(link.Receive(DeviceRole::kNone, &frame),
             ErrorCode::kInvalidArgument);
+  EXPECT_EQ(link.Receive(DeviceRole::kDut, nullptr),
+            ErrorCode::kInvalidArgument);
+}
+
+TEST_F(InjectorStm32WbSerialLinkTest, DetachIgnoresMismatchedOrNullHandle) {
+  InjectorStm32WbSerialLink link;
+  link.Attach(write_pipe_);
+
+  link.Detach(nullptr);
+  link.Detach(read_pipe_);
+
+  EXPECT_EQ(link.Send(DeviceRole::kInjector, "STILL_CONNECTED"),
+            ErrorCode::kOk);
+  EXPECT_EQ(ReadSome(read_pipe_, 64), "STILL_CONNECTED");
 }
 
 TEST_F(InjectorStm32WbSerialLinkTest,
        SubscriberCanSafelyUnsubscribeDuringUpdate) {
-  InjectorStm32WbSerialLink link(write_pipe_);
+  InjectorStm32WbSerialLink link;
+  link.Attach(write_pipe_);
   SelfUnsubscribingSubscriber sub(&link);
   link.Subscribe(&sub);
 

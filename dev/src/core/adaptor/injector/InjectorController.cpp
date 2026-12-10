@@ -7,9 +7,9 @@
 #include <variant>
 
 #include "core/adaptor/AdaptorConfigInterface.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
 #include "core/device_manager/SerialLinkSubscriber.hpp"
-#include "utils/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 #include "utils/SerDes.hpp"
 
@@ -20,7 +20,8 @@ namespace injector {
 
 namespace {
 
-constexpr utils::DeviceRole kInjectorRole = utils::DeviceRole::kInjector;
+constexpr device_manager::DeviceRole kInjectorRole =
+    device_manager::DeviceRole::kInjector;
 
 }
 
@@ -78,7 +79,7 @@ stfuzz::utils::ErrorCode InjectorController::Send(
 }
 
 void InjectorController::Update(device_manager::FrameDirection direction,
-                                utils::DeviceRole role,
+                                device_manager::DeviceRole role,
                                 const std::string& frame) {
   if (direction != device_manager::FrameDirection::kReceived ||
       role != kInjectorRole) {
