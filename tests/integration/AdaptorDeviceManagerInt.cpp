@@ -217,10 +217,6 @@ class AdaptorDeviceManagerIntTest : public ::testing::Test {
   void* write_pipe_ = nullptr;
 };
 
-/* 1. Downstream: Controller -> SerDes -> Controller ->
- * SerialLink -> DeviceManager -> OS Pipe
- */
-
 TEST_F(AdaptorDeviceManagerIntTest, SendSerializedFrame) {
   ISerialLink* link = SeedInjectorPortAndGetLink("COM1", write_pipe_);
   ASSERT_NE(link, nullptr);
@@ -248,8 +244,6 @@ TEST_F(AdaptorDeviceManagerIntTest, SendSerializedFrame) {
 
   EXPECT_EQ(ReadSome(read_pipe_, kBufferSize), "CH=15;DATA=DEADBEEF");
 }
-
-/* 2. Upstream E2E: Pipe -> DeviceManager -> Controller -> Deserialize */
 
 TEST_F(AdaptorDeviceManagerIntTest, ReceiveDeserializedFrame) {
   ISerialLink* link = SeedInjectorPortAndGetLink("COM1", read_pipe_);
@@ -289,8 +283,6 @@ TEST_F(AdaptorDeviceManagerIntTest, ReceiveDeserializedFrame) {
   EXPECT_EQ(parsed_status, "OK");
   EXPECT_EQ(parsed_seq, "42");
 }
-
-/* 3. Error Propagation: OS Write Failure -> SerialLink -> InjectorController */
 
 TEST_F(AdaptorDeviceManagerIntTest, SendPropagatesWriteError) {
   void* bad_handle = BadHandle();
