@@ -566,7 +566,7 @@ QIcon AppIcon() {
   painter.drawPolygon(kAppIconF.data(), static_cast<int>(kAppIconF.size()));
   painter.drawPolygon(kAppIconZ.data(), static_cast<int>(kAppIconZ.size()));
   painter.end();
-  return QIcon(pixmap);
+  return {pixmap};
 }
 
 }  // namespace
