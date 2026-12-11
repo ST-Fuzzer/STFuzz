@@ -1,6 +1,6 @@
 // clang-format off
 // Matches DeviceManagerUnit.cpp convention to seed private DeviceManager state
-// and call AcquireLink without altering production headers.
+// and call GetLink without altering production headers.
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -46,7 +46,6 @@
 #include "core/adaptor/AdaptorInterface.hpp"
 #include "core/adaptor/injector/InjectorConfig.hpp"
 #include "core/adaptor/injector/InjectorController.hpp"
-#include "core/device_manager/InjectorStm32WbSerialLink.hpp"
 #include "utils/SerDes.hpp"
 
 namespace stfuzz {
@@ -63,7 +62,6 @@ using device_manager::DeviceHealth;
 using device_manager::DeviceManager;
 using device_manager::DeviceRole;
 using device_manager::DeviceState;
-using device_manager::InjectorStm32WbSerialLink;
 using device_manager::ISerialLink;
 using utils::ErrorCode;
 using utils::SerDes;
@@ -185,8 +183,8 @@ class AdaptorDeviceManagerIntTest : public ::testing::Test {
     CloseTestHandle(write_pipe_);
   }
 
-  ISerialLink* SeedInjectorPortAndAcquireLink(const std::string& port_name,
-                                              void*& handle_slot) {
+  ISerialLink* SeedInjectorPortAndGetLink(const std::string& port_name,
+                                          void*& handle_slot) {
     DeviceState state;
     state.port_name = port_name;
     state.device_name = "STM32WB55 Injector";
@@ -200,7 +198,6 @@ class AdaptorDeviceManagerIntTest : public ::testing::Test {
     DeviceManager::PortEntry entry;
     entry.handle = handle_slot;
     entry.applied_baud = 115200;
-    entry.link = std::make_unique<InjectorStm32WbSerialLink>();
     manager_.open_ports_.emplace(port_name, std::move(entry));
 
     // Ownership transferred to ~DeviceManager(); prevent TearDown double-close.
@@ -225,7 +222,7 @@ class AdaptorDeviceManagerIntTest : public ::testing::Test {
  */
 
 TEST_F(AdaptorDeviceManagerIntTest, SendSerializedFrame) {
-  ISerialLink* link = SeedInjectorPortAndAcquireLink("COM1", write_pipe_);
+  ISerialLink* link = SeedInjectorPortAndGetLink("COM1", write_pipe_);
   ASSERT_NE(link, nullptr);
 
   InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
@@ -255,7 +252,7 @@ TEST_F(AdaptorDeviceManagerIntTest, SendSerializedFrame) {
 /* 2. Upstream E2E: Pipe -> DeviceManager -> Controller -> Deserialize */
 
 TEST_F(AdaptorDeviceManagerIntTest, ReceiveDeserializedFrame) {
-  ISerialLink* link = SeedInjectorPortAndAcquireLink("COM1", read_pipe_);
+  ISerialLink* link = SeedInjectorPortAndGetLink("COM1", read_pipe_);
   ASSERT_NE(link, nullptr);
 
   InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
@@ -297,7 +294,7 @@ TEST_F(AdaptorDeviceManagerIntTest, ReceiveDeserializedFrame) {
 
 TEST_F(AdaptorDeviceManagerIntTest, SendPropagatesWriteError) {
   void* bad_handle = BadHandle();
-  ISerialLink* link = SeedInjectorPortAndAcquireLink("COM1", bad_handle);
+  ISerialLink* link = SeedInjectorPortAndGetLink("COM1", bad_handle);
   ASSERT_NE(link, nullptr);
 
   const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
@@ -310,7 +307,7 @@ TEST_F(AdaptorDeviceManagerIntTest, SendPropagatesWriteError) {
 TEST_F(AdaptorDeviceManagerIntTest, ReceivePropagatesReadError) {
   void* bad_handle = BadHandle();
 
-  ISerialLink* link = SeedInjectorPortAndAcquireLink("COM1", bad_handle);
+  ISerialLink* link = SeedInjectorPortAndGetLink("COM1", bad_handle);
 
   ASSERT_NE(link, nullptr);
 
