@@ -58,7 +58,7 @@ class DummySerialLink final : public device_manager::ISerialLink {
   }
 };
 
-class InjectorControllerInterfaceTest : public ::testing::Test {
+class IAdaptorInterface : public ::testing::Test {
  protected:
   const InjectorConfig config_{Device::kStm32wb55, Protocol::kIeee802154};
 
@@ -71,8 +71,7 @@ class InjectorControllerInterfaceTest : public ::testing::Test {
   IAdaptor& adaptor_ = controller_;
 };
 
-TEST_F(InjectorControllerInterfaceTest,
-       ImplementationDeliversMessageThroughInterface) {
+TEST_F(IAdaptorInterface, ImplementationDeliversMessageThroughInterface) {
   ASSERT_EQ(adaptor_.SetMessageHandler([this](const AdaptorMessage& message) {
     received_.push_back(message);
   }),
@@ -90,8 +89,7 @@ TEST_F(InjectorControllerInterfaceTest,
             AdaptorPayload{std::string("INTERFACE_TEST_FRAME")});
 }
 
-TEST_F(InjectorControllerInterfaceTest,
-       RejectedHandlerPreservesExistingHandler) {
+TEST_F(IAdaptorInterface, RejectedHandlerPreservesExistingHandler) {
   ASSERT_EQ(adaptor_.SetMessageHandler([this](const AdaptorMessage& message) {
     received_.push_back(message);
   }),

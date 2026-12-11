@@ -48,7 +48,7 @@ static_assert(
 static_assert(
     std::is_same_v<ConfigMap, std::unordered_map<std::string, std::string>>);
 
-class InjectorConfigInterfaceTest : public ::testing::Test {
+class IAdaptorConfigInterface : public ::testing::Test {
  protected:
   InjectorConfig config_{Device::kStm32wb55, Protocol::kIeee802154};
 
@@ -57,8 +57,7 @@ class InjectorConfigInterfaceTest : public ::testing::Test {
   const IAdaptorConfig& read_only_config_ = config_;
 };
 
-TEST_F(InjectorConfigInterfaceTest,
-       ConfigurationMethodsMaintainConsistentState) {
+TEST_F(IAdaptorConfigInterface, ConfigurationMethodsMaintainConsistentState) {
   const std::string key = "interface_test_key";
   std::string value;
 
@@ -87,7 +86,7 @@ TEST_F(InjectorConfigInterfaceTest,
   EXPECT_EQ(read_only_config_.Entries().at(key), "value_2");
 }
 
-TEST_F(InjectorConfigInterfaceTest, RejectedParameterPreservesConfiguration) {
+TEST_F(IAdaptorConfigInterface, RejectedParameterPreservesConfiguration) {
   ASSERT_EQ(adaptor_config_.SetParameter("interface_test_key", "valid_value"),
             ErrorCode::kOk);
 
