@@ -1,3 +1,4 @@
+
 #include "core/main_controller/MainController.hpp"
 
 #include <string>
@@ -5,6 +6,7 @@
 #include <vector>
 
 #include "gui/GuiStyle.hpp"
+#include "gui/WindowController.hpp"
 
 namespace stfuzz {
 namespace controller {
@@ -18,7 +20,6 @@ using dm::DeviceRole;
 using gui::style::Text;
 using utils::ErrorCode;
 
-constexpr const char* kVendorId = "0x0483";
 constexpr int kPollMs = 200;
 
 QString StateText(cmp::CampaignState state) {
@@ -66,13 +67,17 @@ DeviceRole ToCore(dev::DeviceRole role) {
 
 }  // namespace
 
-MainController::MainController(gui::main_window::MainWindow* main_window,
-                               dm::DeviceManager& devices,
-                               cmp::CampaignManager& campaign, QObject* parent)
+MainController::MainController(
+    gui::main_window::MainWindow* main_window,
+    gui::window_controller::WindowController* window_controller,
+    dm::DeviceManager& devices, cmp::CampaignManager& campaign,
+    const core::adaptor::IAdaptorConfig& config, QObject* parent)
     : QObject(parent),
       main_window_(main_window),
       devices_(devices),
       campaign_(campaign) {
+  static_cast<void>(config.GetValue(vendor_id_, "vendor_id"));
+
   for (const DeviceRole role :
        {DeviceRole::kInjector, DeviceRole::kDut, DeviceRole::kSniffer}) {
     infos_[role].role = ToGui(role);
@@ -80,6 +85,13 @@ MainController::MainController(gui::main_window::MainWindow* main_window,
   infos_[DeviceRole::kSniffer].link = dev::LinkState::kNotUsed;
 
   using gui::main_window::MainWindow;
+  using gui::window_controller::WindowController;
+
+  connect(window_controller, &WindowController::DevicesWindowOpened, this,
+          &MainController::BindDevicesWindow);
+  connect(window_controller, &WindowController::PacketsTextChanged, this,
+          &MainController::SetPacketsText);
+
   connect(main_window_, &MainWindow::StartRequested, this,
           &MainController::StartCampaign);
   connect(main_window_, &MainWindow::PauseRequested, this,
@@ -116,7 +128,7 @@ void MainController::SetPacketsText(const QString& text) {
 }
 
 void MainController::RefreshPorts() {
-  const dm::DeviceManager::ConfigMap config{{"vendor_id", kVendorId}};
+  const dm::DeviceManager::ConfigMap config{{"vendor_id", vendor_id_}};
   if (!utils::IsOk(devices_.ScanPorts(config))) {
     Log(Text("Port scan failed."));
     return;
