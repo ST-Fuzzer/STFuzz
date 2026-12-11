@@ -9,8 +9,8 @@
 #include <vector>
 
 #include "core/device_manager/DeviceSubscriber.hpp"
-#include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
 #include "utils/ErrorCode.hpp"
 
 #ifdef __clang__
