@@ -400,10 +400,21 @@ utils::ErrorCode ConfigurePort(void* handle, uint32_t baud_rate) {
 }
 #endif
 
-std::unique_ptr<ISerialLink> CreateSerialLink(void* handle) {
-  return std::make_unique<InjectorStm32WbSerialLink>(handle);
+std::unique_ptr<ISerialLink> CreateSerialLink(DeviceRole role) {
+  switch (role) {
+    case DeviceRole::kInjector:
+      return std::make_unique<InjectorStm32WbSerialLink>();
+    default:
+      return nullptr;  // TODO(nawalhussein): add the DUT and sniffer links.
+  }
 }
 }  // namespace
+
+DeviceManager::DeviceManager() {
+  links_.emplace(DeviceRole::kInjector,
+                 CreateSerialLink(DeviceRole::kInjector));
+  // TODO(nawalhussein): add the DUT and sniffer links.
+}
 
 DeviceManager::~DeviceManager() {
   for (auto& entry : open_ports_) {
@@ -521,39 +532,15 @@ void DeviceManager::NotifySubscribers(DeviceEvent event,
   }
 }
 
-utils::ErrorCode DeviceManager::AcquireLink(DeviceRole role,
-                                            ISerialLink** link) {
-  if (role == DeviceRole::kNone || link == nullptr) {
+utils::ErrorCode DeviceManager::GetLink(DeviceRole role, ISerialLink*& link) {
+  if (role == DeviceRole::kNone) {
     return utils::ErrorCode::kInvalidArgument;
   }
-
-  const auto device = std::find_if(
-      devices_.begin(), devices_.end(),
-      [role](const auto& entry) { return entry.second.role == role; });
-  if (device == devices_.end()) {
-    return utils::ErrorCode::kRoleNotAssigned;
+  const auto entry = links_.find(role);
+  if (entry == links_.end()) {
+    return utils::ErrorCode::kNotSupportedFunctionality;
   }
-
-  const auto port = open_ports_.find(device->first);
-  if (port == open_ports_.end()) {
-    return utils::ErrorCode::kPortNotOpen;
-  }
-
-  const uint32_t rate = device->second.baud_rate;
-  if (rate == 0) {
-    return utils::ErrorCode::kInvalidBaudRate;
-  }
-
-  PortEntry& entry = port->second;
-  if (entry.applied_baud != rate) {
-    const utils::ErrorCode result = ConfigurePort(entry.handle, rate);
-    if (!utils::IsOk(result)) {
-      return result;
-    }
-    entry.applied_baud = rate;
-  }
-
-  *link = entry.link.get();
+  link = entry->second.get();
   return utils::ErrorCode::kOk;
 }
 
@@ -737,7 +724,17 @@ utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name) {
 
   PortEntry entry;
   entry.handle = handle;
-  entry.link = CreateSerialLink(handle);
+  const auto link = links_.find(target->second.role);
+  if (link != links_.end()) {
+    const uint32_t rate = target->second.baud_rate;
+    const utils::ErrorCode status = ConfigurePort(handle, rate);
+    if (!utils::IsOk(status)) {
+      ReleasePort(&entry);
+      return status;
+    }
+    entry.applied_baud = rate;
+    link->second->Attach(handle);
+  }
   open_ports_.emplace(port_name, std::move(entry));
   return utils::ErrorCode::kOk;
 }
@@ -746,6 +743,9 @@ utils::ErrorCode DeviceManager::ClosePort(const std::string& port_name) {
   const auto port = open_ports_.find(port_name);
   if (port == open_ports_.end()) {
     return utils::ErrorCode::kPortNotOpen;
+  }
+  for (auto& link : links_) {
+    link.second->Detach(port->second.handle);
   }
   ReleasePort(&port->second);
   open_ports_.erase(port);
