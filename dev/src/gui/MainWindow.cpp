@@ -533,28 +533,28 @@ void FillStatusBar(QStatusBar* bar) {
 namespace {
 
 constexpr int kAppIconSize = 512;
-constexpr QRgb kAppIconBackground = 0xFF1D385DU;
+constexpr QRgb kAppIconBackground = 0xFF03234BU;
 constexpr QRgb kAppIconLetters = 0xFFFFFFFFU;
-constexpr std::array<QPoint, 10> kAppIconF{{{131, 146},
-                                            {271, 146},
-                                            {255, 198},
-                                            {167, 198},
-                                            {156, 232},
-                                            {228, 232},
-                                            {212, 282},
-                                            {140, 282},
-                                            {113, 366},
-                                            {61, 366}}};
-constexpr std::array<QPoint, 10> kAppIconZ{{{291, 146},
-                                            {451, 146},
-                                            {435, 198},
-                                            {306, 314},
-                                            {398, 314},
-                                            {381, 366},
-                                            {221, 366},
-                                            {238, 314},
-                                            {367, 198},
-                                            {275, 198}}};
+constexpr std::array<QPoint, 10> kAppIconF{{{100, 156},
+                                            {230, 156},
+                                            {230, 200},
+                                            {148, 200},
+                                            {148, 236},
+                                            {218, 236},
+                                            {218, 280},
+                                            {148, 280},
+                                            {148, 356},
+                                            {100, 356}}};
+constexpr std::array<QPoint, 10> kAppIconZ{{{262, 156},
+                                            {412, 156},
+                                            {412, 200},
+                                            {324, 312},
+                                            {412, 312},
+                                            {412, 356},
+                                            {262, 356},
+                                            {262, 312},
+                                            {350, 200},
+                                            {262, 200}}};
 
 QIcon AppIcon() {
   QPixmap pixmap(kAppIconSize, kAppIconSize);
