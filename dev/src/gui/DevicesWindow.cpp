@@ -221,7 +221,8 @@ DevicesWindow::DevicesWindow(QWidget* parent)
   type_combo_->setCurrentIndex(-1);
   port_combo_->setPlaceholderText(Text("Select a port"));
   port_combo_->setCurrentIndex(-1);
-  for (const int rate : {9600, 19200, 38400, 57600, 115200, 230400, 460800}) {
+  for (const int rate :
+       {9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600}) {
     baud_combo_->addItem(QString::number(rate));
   }
   baud_combo_->setCurrentText(QString::number(kDefaultBaudRate));
