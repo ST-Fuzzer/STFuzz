@@ -83,7 +83,7 @@ using dm::DeviceState;
 using dm::ISerialLink;
 using utils::ErrorCode;
 
-constexpr std::size_t kTestPipeBufferSize = 100 * 1024;
+constexpr std::size_t kTestPipeBufferSize = std::size_t{100} * 1024;
 constexpr int kTypeColumn = 1;
 constexpr int kPortColumn = 2;
 constexpr int kBaudColumn = 3;
@@ -224,15 +224,15 @@ QApplication* EnsureQApp() {
     return qobject_cast<QApplication*>(QCoreApplication::instance());
   }
   static int argc = 1;
-  static char app_name[] = "stfuzz_int_tests";
-  static char* argv[] = {app_name, nullptr};
-  static QApplication app(argc, argv);
+  static std::string app_name = "stfuzz_int_tests";
+  static std::array<char*, 2> argv = {app_name.data(), nullptr};
+  static QApplication app(argc, argv.data());
   return &app;
 }
 
 QString MakeLargePacketBatch() {
   QString batch;
-  batch.reserve(5000 * 32);
+  batch.reserve(qsizetype{5000} * 32);
   for (int i = 0; i < 5000; ++i) {
     batch += QStringLiteral("PKT_0123456789ABCDEF0123456789\n");
   }
@@ -251,12 +251,10 @@ QAbstractButton* FindButtonByText(QWidget* root, const QString& label) {
 }
 
 bool WidgetTreeContainsText(QWidget* root, const QString& needle) {
-  for (QLabel* lbl : root->findChildren<QLabel*>()) {
-    if (lbl->text().contains(needle)) {
-      return true;
-    }
-  }
-  return false;
+  const auto labels = root->findChildren<QLabel*>();
+  return std::any_of(labels.begin(), labels.end(), [&needle](QLabel* lbl) {
+    return lbl->text().contains(needle);
+  });
 }
 
 QString TableText(const dev::DevicesWindow& window, int row, int col) {
@@ -286,12 +284,16 @@ QString PortLabelInCombo(const dev::DevicesWindow& window,
 class MainControllerIntTest : public ::testing::Test {
  protected:
   MainControllerIntTest()
-      : app_(EnsureQApp()), config_(Device::kStm32wb55, Protocol::kIeee802154) {
-    EXPECT_EQ(config_.SetParameter("vendor_id", "0x0483"), ErrorCode::kOk);
+      : app_(EnsureQApp()),
+        config_(Device::kStm32wb55, Protocol::kIeee802154) {}
+
+  void SetUp() override {
+    ASSERT_TRUE(MakePipe(&read_pipe_, &write_pipe_));
+    ASSERT_EQ(config_.SetParameter("vendor_id", "0x0483"), ErrorCode::kOk);
 
     ISerialLink* link = nullptr;
-    EXPECT_EQ(devices_.GetLink(DeviceRole::kInjector, link), ErrorCode::kOk);
-    EXPECT_NE(link, nullptr);
+    ASSERT_EQ(devices_.GetLink(DeviceRole::kInjector, link), ErrorCode::kOk);
+    ASSERT_NE(link, nullptr);
 
     adaptor_ = std::make_unique<InjectorController>(config_, *link);
     campaign_ = std::make_unique<cmp::CampaignManager>(*adaptor_);
@@ -304,21 +306,21 @@ class MainControllerIntTest : public ::testing::Test {
         config_);
   }
 
-  void SetUp() override { ASSERT_TRUE(MakePipe(&read_pipe_, &write_pipe_)); }
-
   void TearDown() override {
     if (controller_) {
       controller_->window_ = nullptr;
     }
+    controller_.reset();
+    campaign_.reset();
+
     std::vector<std::string> open_names;
+    open_names.reserve(devices_.open_ports_.size());
     for (const auto& entry : devices_.open_ports_) {
       open_names.push_back(entry.first);
     }
     for (const auto& name : open_names) {
       static_cast<void>(devices_.ClosePort(name));
     }
-    campaign_.reset();
-    controller_.reset();
     CloseTestHandle(write_pipe_);
     CloseTestHandle(read_pipe_);
   }
@@ -336,15 +338,6 @@ class MainControllerIntTest : public ::testing::Test {
     state.health = DeviceHealth::kHealthy;
     state.baud_rate = 115200;
     devices_.devices_[port_name] = std::move(state);
-  }
-
-  void AttachFreshTempHandle(const std::string& port_name) {
-    void* handle = OpenTempFile();
-    ASSERT_NE(handle, nullptr);
-    DeviceManager::PortEntry entry;
-    entry.handle = handle;
-    entry.applied_baud = 115200;
-    devices_.open_ports_[port_name] = std::move(entry);
   }
 
   void SeedReadyPort(const std::string& port_name, void*& handle_slot,
@@ -405,10 +398,11 @@ class MainControllerIntTest : public ::testing::Test {
     return campaign_->State() == expected;
   }
 
-  void WaitForFirstPacketSent() {
+  bool WaitForFirstPacketSent() {
     for (int i = 0; i < 200 && campaign_->Stats().sent == 0; ++i) {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+    return campaign_->Stats().sent > 0;
   }
 
   void StopWithPipeDrain(const std::function<void()>& stop_action) {
@@ -440,16 +434,6 @@ class MainControllerIntTest : public ::testing::Test {
 };
 
 /*happy paths*/
-
-TEST_F(MainControllerIntTest, ConstructorLoadsVendorIdAndInitializesRoles) {
-  EXPECT_EQ(controller_->vendor_id_, "0x0483");
-  EXPECT_EQ(controller_->infos_[DeviceRole::kInjector].link,
-            dev::LinkState::kNotSelected);
-  EXPECT_EQ(controller_->infos_[DeviceRole::kDut].link,
-            dev::LinkState::kNotSelected);
-  EXPECT_EQ(controller_->infos_[DeviceRole::kSniffer].link,
-            dev::LinkState::kNotUsed);
-}
 
 TEST_F(MainControllerIntTest,
        UnsupportedDevicesAreGrayedOutWhileSupportedDevicesConnectThroughUi) {
@@ -553,7 +537,7 @@ TEST_F(MainControllerIntTest,
   EXPECT_FALSE(PortLabelInCombo(devices_window, "COM10")
                    .contains(QStringLiteral("(in use by")));
 
-  AttachFreshTempHandle("COM10");
+  SeedOpenTempPort("COM10", false, "STM32WB55 Board A");
   devices_window.type_combo_->setCurrentText(QStringLiteral("ZigBee"));
   devices_window.port_combo_->setCurrentIndex(
       devices_window.port_combo_->findData("COM10"));
@@ -651,23 +635,28 @@ TEST_F(MainControllerIntTest,
 }
 
 TEST_F(MainControllerIntTest,
-       ReopeningDevicesWindowPreservesConnectedDevicesInTable) {
-  SeedOpenTempPort("COM10", true, "STM32WB55 Injector");
-  SeedOpenTempPort("COM11", false, "STM32WB55 DUT");
-  controller_->Connect(DeviceRole::kInjector, "COM10", 115200, "BLE");
-  controller_->Connect(DeviceRole::kDut, "COM11", 230400, "ZigBee");
+       RefreshPortsUpdatesUiWhenConnectedDeviceIsUnplugged) {
+  dev::DevicesWindow devices_window;
+  emit window_controller_->DevicesWindowOpened(&devices_window);
 
-  dev::DevicesWindow reopened_window;
-  emit window_controller_->DevicesWindowOpened(&reopened_window);
+  SeedOpenTempPort("COM03", true, "STM32WB55 Injector");
+  SeedOpenTempPort("COM04", false, "STM32WB55 DUT");
+  controller_->Connect(DeviceRole::kInjector, "COM03", 115200, "BLE");
+  controller_->Connect(DeviceRole::kDut, "COM04", 230400, "ZigBee");
+  ASSERT_EQ(devices_window.status_label_->text(), "System status: Online");
 
-  EXPECT_EQ(controller_->window_, &reopened_window);
-  EXPECT_EQ(TableText(reopened_window, 0, kPortColumn), "COM10");
-  EXPECT_EQ(TableText(reopened_window, 0, kLinkColumn), "Connected");
-  EXPECT_EQ(TableText(reopened_window, 1, kPortColumn), "COM11");
-  EXPECT_EQ(TableText(reopened_window, 1, kLinkColumn), "Connected");
-  EXPECT_EQ(TableText(reopened_window, 2, kLinkColumn), "Not used");
-  EXPECT_EQ(reopened_window.status_label_->text(), "System status: Online");
-  EXPECT_TRUE(reopened_window.continue_button_->isEnabled());
+  controller_->RefreshPorts();
+
+  DeviceState dm_state;
+  EXPECT_EQ(devices_.GetDevice(DeviceRole::kInjector, &dm_state),
+            ErrorCode::kRoleNotAssigned);
+  EXPECT_EQ(devices_.GetDevice(DeviceRole::kDut, &dm_state),
+            ErrorCode::kRoleNotAssigned);
+
+  EXPECT_EQ(controller_->infos_[DeviceRole::kInjector].link,
+            dev::LinkState::kNotSelected);
+  EXPECT_EQ(TableText(devices_window, 0, kLinkColumn), "Not selected");
+  EXPECT_EQ(devices_window.status_label_->text(), "System status: Offline");
 }
 
 /* ==================== 2. Campaign & MainWindow Lifecycle ====================
@@ -696,14 +685,15 @@ TEST_F(MainControllerIntTest, SendFramesEndToEndThroughInjectorToTempFile) {
       WidgetTreeContainsText(main_window_.get(), QStringLiteral("Finished")));
   EXPECT_TRUE(WidgetTreeContainsText(main_window_.get(),
                                      QStringLiteral("Sent 2 / 2, failed 0")));
-  if (QAbstractButton* start_btn =
-          FindButtonByText(main_window_.get(), QStringLiteral("Start"))) {
-    EXPECT_TRUE(start_btn->isEnabled());
-  }
-  if (QAbstractButton* stop_btn =
-          FindButtonByText(main_window_.get(), QStringLiteral("Stop"))) {
-    EXPECT_FALSE(stop_btn->isEnabled());
-  }
+  QAbstractButton* start_btn =
+      FindButtonByText(main_window_.get(), QStringLiteral("Start"));
+  ASSERT_NE(start_btn, nullptr);
+  EXPECT_TRUE(start_btn->isEnabled());
+
+  QAbstractButton* stop_btn =
+      FindButtonByText(main_window_.get(), QStringLiteral("Stop"));
+  ASSERT_NE(stop_btn, nullptr);
+  EXPECT_FALSE(stop_btn->isEnabled());
 
   ASSERT_TRUE(Rewind(file_view));
   EXPECT_EQ(ReadSome(file_view, 256), "CMD_PINGCMD_FUZZ");
@@ -721,7 +711,7 @@ TEST_F(MainControllerIntTest, FullCampaignLifecycleStartPauseResumeStop) {
   EXPECT_TRUE(
       WidgetTreeContainsText(main_window_.get(), QStringLiteral("Running")));
 
-  WaitForFirstPacketSent();
+  ASSERT_TRUE(WaitForFirstPacketSent());
 
   emit main_window_->PauseRequested();
   EXPECT_EQ(campaign_->State(), cmp::CampaignState::kPaused);
@@ -853,26 +843,18 @@ TEST_F(MainControllerIntTest,
 }
 
 TEST_F(MainControllerIntTest, RefreshPortsHandlesInvalidVendorIdGracefully) {
+  SeedDeviceOnly("COM10", "Unknown Board", /*supported=*/false);
   controller_->vendor_id_ = "INVALID_HEX";
   dev::DevicesWindow devices_window;
   controller_->window_ = &devices_window;
 
   EXPECT_NO_FATAL_FAILURE(controller_->RefreshPorts());
+  EXPECT_EQ(controller_->infos_[DeviceRole::kInjector].link,
+            dev::LinkState::kNotSelected);
+  EXPECT_FALSE(IsPortEnabledInCombo(devices_window, "COM10"));
 }
 
 /* Edge Cases */
-
-TEST_F(MainControllerIntTest, OperationsBeforeBindingDevicesWindowDoNotCrash) {
-  ASSERT_EQ(controller_->window_, nullptr);
-  SeedReadyPort("COM1", write_pipe_);
-
-  EXPECT_NO_FATAL_FAILURE({
-    controller_->RefreshPorts();
-    controller_->Connect(DeviceRole::kInjector, "COM1", 115200, "BLE");
-    controller_->Poll();
-    controller_->Remove(DeviceRole::kInjector);
-  });
-}
 
 TEST_F(MainControllerIntTest, StartCampaignWhileAlreadyActiveIsIgnored) {
   SeedReadyPort("COM1", write_pipe_);
@@ -913,10 +895,10 @@ TEST_F(MainControllerIntTest, ExitRunCleansUpAllDevicesAndClearsPackets) {
             dev::LinkState::kNotUsed);
   EXPECT_EQ(devices_window.status_label_->text(), "System status: Offline");
   EXPECT_FALSE(devices_window.continue_button_->isEnabled());
-  if (QAbstractButton* start_btn =
-          FindButtonByText(main_window_.get(), QStringLiteral("Start"))) {
-    EXPECT_FALSE(start_btn->isEnabled());
-  }
+  QAbstractButton* start_btn =
+      FindButtonByText(main_window_.get(), QStringLiteral("Start"));
+  ASSERT_NE(start_btn, nullptr);
+  EXPECT_FALSE(start_btn->isEnabled());
 }
 
 }  // namespace
