@@ -1,5 +1,5 @@
-/*// clang-format off
-#include <QtCore/qcoreapplication.h>
+// clang-format off
+/*#include <QtCore/qcoreapplication.h>
 #include <QtWidgets/qapplication.h>
 
 #include <string>
