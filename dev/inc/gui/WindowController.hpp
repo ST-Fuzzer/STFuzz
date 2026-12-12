@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtCore/qlist.h>
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
 
@@ -62,6 +63,7 @@ class WindowController : public QObject {
   QString run_folder_;
   QString packets_text_;
   bool devices_continued_ = false;
+  QList<devices_window::DeviceInfo> devices_snapshot_;
 };
 
 }  // namespace window_controller

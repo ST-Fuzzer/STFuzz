@@ -46,6 +46,7 @@ class DevicesWindow : public framed_dialog::FramedDialog {
   void SetPorts(const QList<PortInfo>& ports);
   void SetDevice(const DeviceInfo& device);
   void AppendLog(const QString& message);
+  [[nodiscard]] const QList<DeviceInfo>& devices() const { return devices_; }
 
  signals:
   void RefreshPortsRequested();

@@ -1,11 +1,9 @@
 #include "gui/WindowController.hpp"
 
 #include <QtCore/qdir.h>
-#include <QtCore/qnamespace.h>
+#include <QtCore/qlist.h>
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
-#include <QtGui/qkeysequence.h>
-#include <QtGui/qshortcut.h>
 #include <QtWidgets/qdialog.h>
 #include <QtWidgets/qmessagebox.h>
 #include <QtWidgets/qwidget.h>
@@ -31,6 +29,58 @@ using RunNameWindow = run_name_and_path_window::RunNameAndPathWindow;
 using DevicesWin = devices_window::DevicesWindow;
 using PacketsWin = packets_config_window::PacketsConfigWindow;
 using PreviewWin = preview_run_window::PreviewRunWindow;
+preview_run_window::DeviceRole ToPreview(devices_window::DeviceRole role) {
+  switch (role) {
+    case devices_window::DeviceRole::kInjector:
+      return preview_run_window::DeviceRole::kInjector;
+    case devices_window::DeviceRole::kDut:
+      return preview_run_window::DeviceRole::kDut;
+    case devices_window::DeviceRole::kSniffer:
+      return preview_run_window::DeviceRole::kSniffer;
+  }
+  return preview_run_window::DeviceRole::kInjector;
+}
+
+preview_run_window::LinkState ToPreview(devices_window::LinkState link) {
+  switch (link) {
+    case devices_window::LinkState::kNotSelected:
+      return preview_run_window::LinkState::kNotSelected;
+    case devices_window::LinkState::kConnected:
+      return preview_run_window::LinkState::kConnected;
+    case devices_window::LinkState::kNotConnected:
+      return preview_run_window::LinkState::kNotConnected;
+    case devices_window::LinkState::kNotUsed:
+      return preview_run_window::LinkState::kNotUsed;
+  }
+  return preview_run_window::LinkState::kNotSelected;
+}
+
+preview_run_window::HealthState ToPreview(devices_window::HealthState health) {
+  switch (health) {
+    case devices_window::HealthState::kUnknown:
+      return preview_run_window::HealthState::kUnknown;
+    case devices_window::HealthState::kAlive:
+      return preview_run_window::HealthState::kAlive;
+    case devices_window::HealthState::kNoResponse:
+      return preview_run_window::HealthState::kNoResponse;
+  }
+  return preview_run_window::HealthState::kUnknown;
+}
+
+void ShowDevices(PreviewWin* window,
+                 const QList<devices_window::DeviceInfo>& devices) {
+  for (const devices_window::DeviceInfo& device : devices) {
+    preview_run_window::DeviceStatus status;
+    status.link = ToPreview(device.link);
+    status.health = ToPreview(device.health);
+    if (!device.port.isEmpty()) {
+      status.detail =
+          device.port + Text(", ") + QString::number(device.baud_rate);
+    }
+    window->SetDevice(ToPreview(device.role), status);
+  }
+}
+
 bool IsValidRunFolder(const QString& folder) {
   const QDir dir(folder);
   return dir.exists(Text("results.db"));
@@ -54,41 +104,6 @@ WindowController::WindowController(main_window::MainWindow* main_window,
             &WindowController::OnExitRunRequested);
     connect(main_window_, &main_window::MainWindow::PacketsRequested, this,
             &WindowController::OnPacketsRequested);
-    // TEMPORARY-WALKTHROUGH-PREVIEW-BEGIN
-    // TODO(ahmed): Remove these shortcuts when the earlier windows are done.
-    // Ctrl+Shift+P opens Preview as milestone one shows it (no devices).
-    // Ctrl+Shift+D opens Preview with the Injector and DUT connected.
-    auto* show_preview = new QShortcut(
-        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P), main_window_);
-    show_preview->setContext(Qt::ApplicationShortcut);
-    connect(show_preview, &QShortcut::activated, this, [this] {
-      run_name_ = Text("Run 1");
-      run_folder_ = Text(R"(C:\Users\Engineer\AppData\Local\ST.fuzz\Runs)");
-      static_cast<void>(OpenPreviewWindow());
-    });
-    auto* show_connected = new QShortcut(
-        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D), main_window_);
-    show_connected->setContext(Qt::ApplicationShortcut);
-    connect(show_connected, &QShortcut::activated, this, [this] {
-      run_name_ = Text("Run 1");
-      run_folder_ = Text(R"(C:\Users\Engineer\AppData\Local\ST.fuzz\Runs)");
-      static_cast<void>(OpenPreviewWindow());
-      auto* preview = qobject_cast<PreviewWin*>(current_window_);
-      if (preview == nullptr) {
-        return;
-      }
-      preview_run_window::DeviceStatus injector;
-      injector.link = preview_run_window::LinkState::kConnected;
-      injector.health = preview_run_window::HealthState::kAlive;
-      injector.detail = Text("COM3, 115200");
-      preview->SetDevice(preview_run_window::DeviceRole::kInjector, injector);
-      preview_run_window::DeviceStatus dut;
-      dut.link = preview_run_window::LinkState::kConnected;
-      dut.health = preview_run_window::HealthState::kAlive;
-      dut.detail = Text("COM4, 115200");
-      preview->SetDevice(preview_run_window::DeviceRole::kDut, dut);
-    });
-    // TEMPORARY-WALKTHROUGH-PREVIEW-END
   }
 }
 
@@ -204,20 +219,19 @@ void WindowController::OnOpenMainWindowRequested() {
 
 stfuzz::utils::ErrorCode WindowController::OpenDevicesWindow() {
   auto* window = new DevicesWin;
+  const auto snapshot = [this, window] {
+    devices_snapshot_ = window->devices();
+  };
+  connect(window, &DevicesWin::ContinueRequested, this, snapshot);
+  connect(window, &DevicesWin::PreviousRequested, this, snapshot);
+  connect(window, &DevicesWin::OpenMainWindowRequested, this, snapshot);
+  connect(window, &QDialog::finished, this, snapshot);
   connect(window, &DevicesWin::PreviousRequested, this,
           &WindowController::OnDevicesPreviousRequested);
   connect(window, &DevicesWin::OpenMainWindowRequested, this,
           &WindowController::OnOpenMainWindowRequested);
   connect(window, &DevicesWin::ContinueRequested, this,
           &WindowController::OnDevicesContinued);
-  // TEMPORARY-WALKTHROUGH-BEGIN
-  // TODO(ahmed): Remove this shortcut once Devices is connected to the backend.
-  // Ctrl+Shift+S skips the Devices window, as if Continue was pressed.
-  auto* skip_devices =
-      new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), window);
-  connect(skip_devices, &QShortcut::activated, window,
-          &DevicesWin::ContinueRequested);
-  // TEMPORARY-WALKTHROUGH-END
 
   const stfuzz::utils::ErrorCode result = ShowWindow(window);
   if (!stfuzz::utils::IsOk(result)) {
@@ -248,6 +262,7 @@ stfuzz::utils::ErrorCode WindowController::OpenPacketsConfigWindow() {
 stfuzz::utils::ErrorCode WindowController::OpenPreviewWindow() {
   auto* window = new PreviewWin;
   window->SetRun(run_name_, run_folder_);
+  ShowDevices(window, devices_snapshot_);
   connect(window, &PreviewWin::EditRequested, this,
           [this](preview_run_window::Section section) {
             switch (section) {
@@ -356,6 +371,7 @@ void WindowController::OnExitRunRequested() {
   run_folder_.clear();
   packets_text_.clear();
   devices_continued_ = false;
+  devices_snapshot_.clear();
   if (main_window_ != nullptr) {
     main_window_->SetRunLoaded(false);
   }
