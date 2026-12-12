@@ -18,8 +18,8 @@ namespace packets_config_window {
 namespace {
 
 constexpr const char* kValidPacket1 =
-    "TxStart 0x0F 0x00 0x00 0x02 0x41 0x88 #10";
-constexpr const char* kValidPacket2 = "TxStart 0x0F 0x00 0x00 0x01 0x41 #5";
+    "TX_start 0x0C,0x01,0x08,0x01,0x22,0x11,0xFF,0xFF,0xB5,0xB6,0xB8 10 5 1 0";
+constexpr const char* kValidPacket2 = "TX_start 0x03,0x01,0x08";
 
 class PacketsConfigWindowTest : public ::testing::Test {
  protected:
@@ -170,29 +170,24 @@ TEST_F(PacketsConfigWindowTest, PacketFormatErrorsBlockDoneAndShowMessage) {
     const char* expected_error;
   };
 
-  const std::array<Case, 11> cases = {{
-      {"TxStart 0x0F 0x00 0x00 0x01 0x41",
-       "Packet 1 needs #<count> at the end."},
-      {"TxStart 0x0F 0x00 0x00 0x01 0x41 #10 #20",
-       "Packet 1 has more than one #."},
-      {"RxStart 0x0F 0x00 0x00 0x01 0x41 #10",
-       "Packet 1 must start with TxStart."},
-      {"TxStart 0x0F 0x00 0x00 0x00 #10",
-       "Packet 1 needs channel, power, CCA, len and the frame after TxStart."},
-      {"TxStart 0F 0x00 0x00 0x01 0x41 #10",
-       "Packet 1 has a byte without the 0x prefix: 0F"},
-      {"TxStart 0x0F 0xZZ 0x00 0x01 0x41 #10",
+  const std::array<Case, 9> cases = {{
+      {"TxStart 0x0C,0x01,0x08", "Packet 1 must start with TX_start."},
+      {"TX_start",
+       "Packet 1 needs the bytes after TX_start, like 0x0C,0x01,0x08."},
+      {"TX_start 0x0C",
+       "Packet 1 needs the length and at least one header byte."},
+      {"TX_start 0x0C, 0x01",
+       "Packet 1 has an empty byte; separate bytes with commas, no spaces."},
+      {"TX_start 0C,0x01,0x08",
+       "Packet 1 has a byte without the 0x prefix: 0C"},
+      {"TX_start 0x0C,0xZZ,0x08",
        "Packet 1 has a byte that is not hexadecimal: 0xZZ"},
-      {"TxStart 0x0F 0x0 0x00 0x01 0x41 #10",
-       "Packet 1 has a byte that is not two hexadecimal digits: 0x0"},
-      {"TxStart 0x0F 0x00 0x00 0x03 0x41 #10",
-       "Packet 1 has len 0x03 but 1 bytes follow it."},
-      {"TxStart 0x0F 0x00 0x00 0x01 0x41 #",
-       "Packet 1 needs one whole number after #."},
-      {"TxStart 0x0F 0x00 0x00 0x01 0x41 #abc",
-       "Packet 1 needs a whole number after #."},
-      {"TxStart 0x0F 0x00 0x00 0x01 0x41 #0",
-       "Packet 1 needs a count of at least 1 after #."},
+      {"TX_start 0x0C,0x1,0x08",
+       "Packet 1 has a byte that is not two hexadecimal digits: 0x1"},
+      {"TX_start 0x0C,0x01,0x08 1 2 3 4 5",
+       "Packet 1 has more than 4 settings after the bytes."},
+      {"TX_start 0x0C,0x01,0x08 #10",
+       "Packet 1 has a setting that is not a whole number: #10"},
   }};
 
   for (const auto& test_case : cases) {
@@ -219,7 +214,7 @@ TEST_F(PacketsConfigWindowTest, ErrorHighlightAndRecovery) {
 
   // Second packet has an error
   const QString mixed =
-      QString::fromUtf8(kValidPacket1) + QString::fromUtf8("\nTxStart 0x0F #1");
+      QString::fromUtf8(kValidPacket1) + QString::fromUtf8("\nTX_start 0x0C");
   edit->setPlainText(mixed);
 
   EXPECT_TRUE(error_label->isVisible());
@@ -233,6 +228,57 @@ TEST_F(PacketsConfigWindowTest, ErrorHighlightAndRecovery) {
   EXPECT_TRUE(edit->extraSelections().isEmpty());
   EXPECT_FALSE(edit->property("invalid").toBool());
   EXPECT_TRUE(done_btn->isEnabled());
+}
+
+/*Edge paths Results*/
+
+TEST_F(PacketsConfigWindowTest, RejectsLowercaseTxStartPrefix) {
+  window_.show();
+  auto* edit = PacketsEdit();
+  auto* count_label = CountLabel();
+  auto* error_label = ErrorLabel();
+  auto* done_btn = FindButtonByText(QString::fromUtf8("Done"));
+  ASSERT_NE(edit, nullptr);
+  ASSERT_NE(count_label, nullptr);
+  ASSERT_NE(error_label, nullptr);
+  ASSERT_NE(done_btn, nullptr);
+
+  edit->setPlainText(QString::fromUtf8("tx_start 0X0c,0x01,0xff 5 10 0 -70"));
+
+  EXPECT_EQ(count_label->text(), QString::fromUtf8("1 packet"));
+  EXPECT_TRUE(error_label->isVisible());
+  EXPECT_EQ(error_label->text(),
+            QString::fromUtf8("Packet 1 must start with TX_start."));
+  EXPECT_TRUE(edit->property("invalid").toBool());
+  EXPECT_EQ(edit->extraSelections().size(), 1);
+  EXPECT_FALSE(done_btn->isEnabled());
+}
+
+TEST_F(PacketsConfigWindowTest,
+       MultipleErrorsCountAllPacketsAndHighlightFirstErrorOnly) {
+  window_.show();
+  auto* edit = PacketsEdit();
+  auto* count_label = CountLabel();
+  auto* error_label = ErrorLabel();
+  auto* done_btn = FindButtonByText(QString::fromUtf8("Done"));
+  ASSERT_NE(edit, nullptr);
+  ASSERT_NE(count_label, nullptr);
+  ASSERT_NE(error_label, nullptr);
+  ASSERT_NE(done_btn, nullptr);
+
+  const QString three_packets =
+      QString::fromUtf8(kValidPacket2) + QString::fromUtf8("\n") +
+      QString::fromUtf8("TX_start 0x0C") + QString::fromUtf8("\n") +
+      QString::fromUtf8("RX_start 0x0C,0x01");
+  edit->setPlainText(three_packets);
+
+  EXPECT_EQ(count_label->text(), QString::fromUtf8("3 packets"));
+  EXPECT_TRUE(error_label->isVisible());
+  EXPECT_EQ(error_label->text(),
+            QString::fromUtf8(
+                "Packet 2 needs the length and at least one header byte."));
+  EXPECT_EQ(edit->extraSelections().size(), 1);
+  EXPECT_FALSE(done_btn->isEnabled());
 }
 
 }  // namespace

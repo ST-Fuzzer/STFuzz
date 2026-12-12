@@ -16,7 +16,8 @@ add_executable(gui_unit_test WindowControllerUnit.cpp
   DevicesWindowUnit.cpp
   PreviewRunWindowUnit.cpp
   MainWindowUnit.cpp
+  MainControllerUnit.cpp
   )
 target_link_libraries(gui_unit_test PRIVATE stfuzz_gui_test_main)
-target_link_libraries(gui_unit_test PRIVATE stfuzz_utils stfuzz_gui)
+target_link_libraries(gui_unit_test PRIVATE stfuzz_utils stfuzz_gui stfuzz_main_controller)
 gtest_discover_tests(gui_unit_test PROPERTIES LABELS unit)
