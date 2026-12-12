@@ -7,11 +7,16 @@
 #include <QtCore/qlist.h>
 #include <QtCore/qlocale.h>
 #include <QtCore/qnamespace.h>
+#include <QtCore/qpoint.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qstringlist.h>
 #include <QtGui/qbrush.h>
 #include <QtGui/qcolor.h>
 #include <QtGui/qevent.h>
+#include <QtGui/qicon.h>
+#include <QtGui/qpainter.h>
+#include <QtGui/qpixmap.h>
+#include <QtGui/qrgb.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qcombobox.h>
 #include <QtWidgets/qfiledialog.h>
@@ -28,6 +33,7 @@
 #include <QtWidgets/qwidget.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -190,12 +196,16 @@ QByteArray PastedBytes(const QString& line) {
   QByteArray bytes;
   const QStringList tokens =
       line.simplified().split(QChar(u' '), Qt::SkipEmptyParts);
-  for (const QString& token : tokens) {
-    if (!token.startsWith(Text("0x"), Qt::CaseInsensitive)) {
+  if (tokens.size() < 2) {
+    return bytes;
+  }
+  const QStringList parts = tokens.at(1).split(QChar(u','), Qt::SkipEmptyParts);
+  for (const QString& part : parts) {
+    if (!part.startsWith(Text("0x"), Qt::CaseInsensitive)) {
       continue;
     }
     bool ok = false;
-    const unsigned int value = token.mid(2).toUInt(&ok, kHexBase);
+    const unsigned int value = part.mid(2).toUInt(&ok, kHexBase);
     if (ok && value <= kMaxByte) {
       bytes.append(static_cast<char>(value));
     }
@@ -520,7 +530,49 @@ void FillStatusBar(QStatusBar* bar) {
 
 }  // namespace
 
+namespace {
+
+constexpr int kAppIconSize = 512;
+constexpr QRgb kAppIconBackground = 0xFF03234BU;
+constexpr QRgb kAppIconLetters = 0xFFFFFFFFU;
+constexpr std::array<QPoint, 10> kAppIconF{{{100, 156},
+                                            {230, 156},
+                                            {230, 200},
+                                            {148, 200},
+                                            {148, 236},
+                                            {218, 236},
+                                            {218, 280},
+                                            {148, 280},
+                                            {148, 356},
+                                            {100, 356}}};
+constexpr std::array<QPoint, 10> kAppIconZ{{{262, 156},
+                                            {412, 156},
+                                            {412, 200},
+                                            {324, 312},
+                                            {412, 312},
+                                            {412, 356},
+                                            {262, 356},
+                                            {262, 312},
+                                            {350, 200},
+                                            {262, 200}}};
+
+QIcon AppIcon() {
+  QPixmap pixmap(kAppIconSize, kAppIconSize);
+  pixmap.fill(QColor::fromRgb(kAppIconBackground));
+  QPainter painter(&pixmap);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(QColor::fromRgb(kAppIconLetters));
+  painter.drawPolygon(kAppIconF.data(), static_cast<int>(kAppIconF.size()));
+  painter.drawPolygon(kAppIconZ.data(), static_cast<int>(kAppIconZ.size()));
+  painter.end();
+  return {pixmap};
+}
+
+}  // namespace
+
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+  setWindowIcon(AppIcon());
   setWindowTitle(Text("STFuzz"));
   setStyleSheet(Text(style::MainWindowSheet()));
 
