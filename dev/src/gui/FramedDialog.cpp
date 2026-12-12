@@ -3,6 +3,7 @@
 #include <QtCore/qnamespace.h>
 #include <QtCore/qstring.h>
 #include <QtGui/qevent.h>
+#include <QtGui/qwindow.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qdialog.h>
 #include <QtWidgets/qframe.h>
@@ -84,6 +85,16 @@ void FramedDialog::showEvent(QShowEvent* event) {
 void FramedDialog::hideEvent(QHideEvent* event) {
   HideDim();
   QDialog::hideEvent(event);
+}
+
+void FramedDialog::mousePressEvent(QMouseEvent* event) {
+  if (event->button() == Qt::LeftButton && windowHandle() != nullptr &&
+      title_bar_->geometry().contains(event->position().toPoint())) {
+    windowHandle()->startSystemMove();
+    event->accept();
+    return;
+  }
+  QDialog::mousePressEvent(event);
 }
 
 void FramedDialog::ShowDim() {

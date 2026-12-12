@@ -3,6 +3,7 @@
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
 
+#include "gui/DevicesWindow.hpp"
 #include "gui/MainWindow.hpp"
 #include "utils/ErrorCode.hpp"
 
@@ -36,6 +37,10 @@ class WindowController : public QObject {
 
   QWidget* main_window() const { return main_window_; }
   QDialog* current_window() const { return current_window_; }
+
+ signals:
+  void PacketsTextChanged(const QString& packets_text);
+  void DevicesWindowOpened(devices_window::DevicesWindow* window);
 
  private:
   void OnOpenRunRequested(const QString& folder);
