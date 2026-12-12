@@ -1,6 +1,6 @@
-
 #include "core/main_controller/MainController.hpp"
 
+#include <QSet>
 #include <string>
 #include <utility>
 #include <vector>
@@ -134,6 +134,7 @@ void MainController::RefreshPorts() {
     return;
   }
   QList<dev::PortInfo> ports;
+  QSet<QString> present;
   for (const dm::DeviceState& device : devices_.ShowDevices()) {
     if (device.connection_state != dm::ConnectionState::kConnected) {
       continue;
@@ -142,8 +143,16 @@ void MainController::RefreshPorts() {
     port.name = QString::fromStdString(device.port_name);
     port.description = QString::fromStdString(device.device_name);
     port.supported = device.supported;
+    present.insert(port.name);
     ports.append(port);
   }
+
+  for (const auto& entry : infos_) {
+    if (!entry.second.port.isEmpty() && !present.contains(entry.second.port)) {
+      Remove(entry.first);
+    }
+  }
+
   if (window_ != nullptr) {
     window_->SetPorts(ports);
   }
