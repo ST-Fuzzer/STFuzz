@@ -1,3 +1,4 @@
+#include <QtCore/qbytearray.h>
 #include <QtCore/qlist.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qtimer.h>
@@ -6,7 +7,9 @@
 #include <QtWidgets/qapplication.h>
 #include <QtWidgets/qlabel.h>
 #include <QtWidgets/qmessagebox.h>
+#include <QtWidgets/qprogressbar.h>
 #include <QtWidgets/qpushbutton.h>
+#include <QtWidgets/qtreewidget.h>
 #include <gtest/gtest.h>
 
 #include "gui/MainWindow.hpp"
@@ -16,117 +19,151 @@ namespace gui {
 namespace main_window {
 namespace {
 
+void ClickMessageBox(QMessageBox::ButtonRole role) {
+  QTimer::singleShot(0, [role]() {
+    for (QWidget* widget : QApplication::topLevelWidgets()) {
+      auto* box = qobject_cast<QMessageBox*>(widget);
+      if (box == nullptr || !box->isVisible()) {
+        continue;
+      }
+      for (QAbstractButton* btn : box->findChildren<QAbstractButton*>()) {
+        if (box->buttonRole(btn) == role) {
+          btn->click();
+          return;
+        }
+      }
+    }
+  });
+}
+
 class MainWindowTest : public ::testing::Test {
  protected:
-  [[nodiscard]] QPushButton* NewRunButton() const {
-    return window_.findChild<QPushButton*>(QString::fromUtf8("new_run"));
+  [[nodiscard]] QPushButton* Button(const char* name) const {
+    return window_.findChild<QPushButton*>(QString::fromUtf8(name));
   }
 
-  [[nodiscard]] QPushButton* OpenRunButton() const {
-    return window_.findChild<QPushButton*>(QString::fromUtf8("open_run"));
-  }
-
-  [[nodiscard]] QPushButton* ExitRunButton() const {
-    return window_.findChild<QPushButton*>(QString::fromUtf8("exit_run"));
+  [[nodiscard]] QLabel* Label(const char* name) const {
+    return window_.findChild<QLabel*>(QString::fromUtf8(name));
   }
 
   [[nodiscard]] QList<QPushButton*> StepButtons() const {
     return window_.findChildren<QPushButton*>(QString::fromUtf8("step"));
   }
 
-  [[nodiscard]] QLabel* StateBadge() const {
-    return window_.findChild<QLabel*>(QString::fromUtf8("state_badge"));
-  }
-
-  [[nodiscard]] QLabel* StatusMessage() const {
-    return window_.findChild<QLabel*>(QString::fromUtf8("status_message"));
-  }
-
-  [[nodiscard]] QLabel* StatusBarState() const {
-    return window_.findChild<QLabel*>(QString::fromUtf8("status_state"));
+  [[nodiscard]] QTreeWidget* Tree(const char* name) const {
+    return window_.findChild<QTreeWidget*>(QString::fromUtf8(name));
   }
 
   MainWindow window_;
 };
 
 TEST_F(MainWindowTest, Initialization) {
-  auto* new_btn = NewRunButton();
-  auto* open_btn = OpenRunButton();
-  auto* exit_btn = ExitRunButton();
+  auto* new_btn = Button("new_run");
+  auto* open_btn = Button("open_run");
+  auto* exit_btn = Button("exit_run");
+  auto* start_btn = Button("start");
+  auto* stop_btn = Button("stop");
   const QList<QPushButton*> steps = StepButtons();
 
   ASSERT_NE(new_btn, nullptr);
   ASSERT_NE(open_btn, nullptr);
   ASSERT_NE(exit_btn, nullptr);
+  ASSERT_NE(start_btn, nullptr);
+  ASSERT_NE(stop_btn, nullptr);
   ASSERT_EQ(steps.size(), 5);
 
   EXPECT_FALSE(window_.run_loaded());
   EXPECT_TRUE(new_btn->isEnabled());
   EXPECT_TRUE(open_btn->isEnabled());
   EXPECT_FALSE(exit_btn->isEnabled());
+  EXPECT_FALSE(start_btn->isEnabled());
+  EXPECT_FALSE(stop_btn->isEnabled());
 
-  // Run name and path enabled, all other steps disabled
-  EXPECT_TRUE(steps.at(0)->isEnabled());
-  for (int i = 1; i < steps.size(); ++i) {
-    EXPECT_FALSE(steps.at(i)->isEnabled());
-  }
+  EXPECT_TRUE(steps.at(static_cast<int>(Step::kRunNameAndPath))->isEnabled());
+  EXPECT_FALSE(steps.at(static_cast<int>(Step::kDevices))->isEnabled());
+  EXPECT_FALSE(
+      steps.at(static_cast<int>(Step::kPacketsConfiguration))->isEnabled());
 }
 
 TEST_F(MainWindowTest, SetStepState) {
   const QList<QPushButton*> steps = StepButtons();
   ASSERT_EQ(steps.size(), 5);
 
-  window_.SetStepState(Step::kDevices, StepState::kNotDone);
-  EXPECT_TRUE(steps.at(1)->isEnabled());
+  auto* devices_step = steps.at(static_cast<int>(Step::kDevices));
   auto* status_1 =
-      steps.at(1)->findChild<QLabel*>(QString::fromUtf8("step_status"));
+      devices_step->findChild<QLabel*>(QString::fromUtf8("step_status"));
   ASSERT_NE(status_1, nullptr);
+
+  window_.SetStepState(Step::kDevices, StepState::kNotDone);
+  EXPECT_TRUE(devices_step->isEnabled());
   EXPECT_EQ(status_1->text(), QString::fromUtf8("Not done"));
 
   window_.SetStepState(Step::kDevices, StepState::kDone);
-  EXPECT_TRUE(steps.at(1)->isEnabled());
+  EXPECT_TRUE(devices_step->isEnabled());
   EXPECT_EQ(status_1->text(), QString::fromUtf8("Done"));
 
   window_.SetStepState(Step::kDevices, StepState::kLocked);
-  EXPECT_FALSE(steps.at(1)->isEnabled());
+  EXPECT_FALSE(devices_step->isEnabled());
   EXPECT_EQ(status_1->text(), QString::fromUtf8("Locked"));
 }
 
-TEST_F(MainWindowTest, SetRunLoaded) {
-  auto* new_btn = NewRunButton();
-  auto* open_btn = OpenRunButton();
-  auto* exit_btn = ExitRunButton();
+TEST_F(MainWindowTest, SetRunLoadedAndReset) {
+  auto* new_btn = Button("new_run");
+  auto* open_btn = Button("open_run");
+  auto* exit_btn = Button("exit_run");
+  auto* start_btn = Button("start");
+  auto* done_lbl = Label("res_done");
+  auto* run_tree = Tree("run_tree");
+  auto* devices_tree = Tree("devices_tree");
   const QList<QPushButton*> steps = StepButtons();
+
   ASSERT_NE(new_btn, nullptr);
   ASSERT_NE(open_btn, nullptr);
   ASSERT_NE(exit_btn, nullptr);
+  ASSERT_NE(start_btn, nullptr);
+  ASSERT_NE(done_lbl, nullptr);
+  ASSERT_NE(run_tree, nullptr);
+  ASSERT_NE(devices_tree, nullptr);
   ASSERT_EQ(steps.size(), 5);
 
   window_.SetStepState(Step::kDevices, StepState::kDone);
+  window_.SetCampaignControls(true, false, false, false);
+  Results results{};
+  results.done = 10;
+  window_.SetResults(results);
+  window_.SetDevice(DeviceRole::kInjector, QString::fromUtf8("COM1"),
+                    QString::fromUtf8("Connected"),
+                    QString::fromUtf8("Healthy"));
+  window_.AppendTest(QString::fromUtf8("1"), QString::fromUtf8("Passed"));
   window_.SetRunLoaded(true);
 
-  EXPECT_TRUE(window_.run_loaded());
+  ASSERT_TRUE(window_.run_loaded());
   EXPECT_FALSE(new_btn->isEnabled());
   EXPECT_FALSE(open_btn->isEnabled());
   EXPECT_TRUE(exit_btn->isEnabled());
-  EXPECT_TRUE(steps.at(1)->isEnabled());
+  EXPECT_TRUE(steps.at(static_cast<int>(Step::kDevices))->isEnabled());
 
   window_.SetRunLoaded(false);
 
-  EXPECT_FALSE(window_.run_loaded());
+  ASSERT_FALSE(window_.run_loaded());
   EXPECT_TRUE(new_btn->isEnabled());
   EXPECT_TRUE(open_btn->isEnabled());
   EXPECT_FALSE(exit_btn->isEnabled());
-  EXPECT_TRUE(steps.at(0)->isEnabled());
-  for (int i = 1; i < steps.size(); ++i) {
-    EXPECT_FALSE(steps.at(i)->isEnabled());
-  }
+  EXPECT_FALSE(start_btn->isEnabled());
+  EXPECT_TRUE(steps.at(static_cast<int>(Step::kRunNameAndPath))->isEnabled());
+  EXPECT_FALSE(steps.at(static_cast<int>(Step::kDevices))->isEnabled());
+  EXPECT_FALSE(
+      steps.at(static_cast<int>(Step::kPacketsConfiguration))->isEnabled());
+  EXPECT_EQ(done_lbl->text(), QString::fromUtf8("\u2014"));
+  EXPECT_EQ(run_tree->topLevelItemCount(), 0);
+  EXPECT_EQ(devices_tree->topLevelItem(0)->text(2),
+            QString::fromUtf8("Not selected"));
 }
 
 TEST_F(MainWindowTest, SetRunStatus) {
-  auto* badge = StateBadge();
-  auto* message = StatusMessage();
-  auto* bar_state = StatusBarState();
+  auto* badge = Label("state_badge");
+  auto* message = Label("status_message");
+  auto* bar_state = Label("status_state");
   ASSERT_NE(badge, nullptr);
   ASSERT_NE(message, nullptr);
   ASSERT_NE(bar_state, nullptr);
@@ -141,50 +178,168 @@ TEST_F(MainWindowTest, SetRunStatus) {
 }
 
 TEST_F(MainWindowTest, ButtonSignals) {
-  auto* new_btn = NewRunButton();
+  auto* new_btn = Button("new_run");
+  auto* start_btn = Button("start");
+  auto* pause_btn = Button("pause");
+  auto* resume_btn = Button("resume");
+  auto* stop_btn = Button("stop");
   const QList<QPushButton*> steps = StepButtons();
+
   ASSERT_NE(new_btn, nullptr);
+  ASSERT_NE(start_btn, nullptr);
+  ASSERT_NE(pause_btn, nullptr);
+  ASSERT_NE(resume_btn, nullptr);
+  ASSERT_NE(stop_btn, nullptr);
   ASSERT_EQ(steps.size(), 5);
 
   QSignalSpy new_run_spy(&window_, &MainWindow::NewRunRequested);
   QSignalSpy run_step_spy(&window_, &MainWindow::RunNameAndPathRequested);
   QSignalSpy devices_step_spy(&window_, &MainWindow::DevicesRequested);
   QSignalSpy packets_step_spy(&window_, &MainWindow::PacketsRequested);
+  QSignalSpy start_spy(&window_, &MainWindow::StartRequested);
+  QSignalSpy pause_spy(&window_, &MainWindow::PauseRequested);
+  QSignalSpy resume_spy(&window_, &MainWindow::ResumeRequested);
+  QSignalSpy stop_spy(&window_, &MainWindow::StopRequested);
 
+  ASSERT_TRUE(new_btn->isEnabled());
   new_btn->click();
   EXPECT_EQ(new_run_spy.count(), 1);
 
-  steps.at(0)->click();
+  auto* run_step = steps.at(static_cast<int>(Step::kRunNameAndPath));
+  ASSERT_TRUE(run_step->isEnabled());
+  run_step->click();
   EXPECT_EQ(run_step_spy.count(), 1);
 
   window_.SetStepState(Step::kDevices, StepState::kNotDone);
-  steps.at(1)->click();
+  auto* devices_step = steps.at(static_cast<int>(Step::kDevices));
+  ASSERT_TRUE(devices_step->isEnabled());
+  devices_step->click();
   EXPECT_EQ(devices_step_spy.count(), 1);
 
   window_.SetStepState(Step::kPacketsConfiguration, StepState::kNotDone);
-  steps.at(4)->click();
+  auto* packets_step = steps.at(static_cast<int>(Step::kPacketsConfiguration));
+  ASSERT_TRUE(packets_step->isEnabled());
+  packets_step->click();
   EXPECT_EQ(packets_step_spy.count(), 1);
+
+  window_.SetCampaignControls(true, true, true, true);
+  ASSERT_TRUE(start_btn->isEnabled());
+  ASSERT_TRUE(pause_btn->isEnabled());
+  ASSERT_TRUE(resume_btn->isEnabled());
+  ASSERT_TRUE(stop_btn->isEnabled());
+
+  start_btn->click();
+  pause_btn->click();
+  resume_btn->click();
+  stop_btn->click();
+
+  EXPECT_EQ(start_spy.count(), 1);
+  EXPECT_EQ(pause_spy.count(), 1);
+  EXPECT_EQ(resume_spy.count(), 1);
+  EXPECT_EQ(stop_spy.count(), 1);
+}
+
+TEST_F(MainWindowTest, CampaignLifecycleAndAutoRunLog) {
+  auto* start_btn = Button("start");
+  auto* pause_btn = Button("pause");
+  auto* stop_btn = Button("stop");
+  auto* run_tree = Tree("run_tree");
+  const QList<QPushButton*> steps = StepButtons();
+
+  ASSERT_NE(start_btn, nullptr);
+  ASSERT_NE(pause_btn, nullptr);
+  ASSERT_NE(stop_btn, nullptr);
+  ASSERT_NE(run_tree, nullptr);
+  ASSERT_EQ(steps.size(), 5);
+
+  auto* packets_step = steps.at(static_cast<int>(Step::kPacketsConfiguration));
+  window_.SetStepState(Step::kPacketsConfiguration, StepState::kDone);
+  window_.SetPacketsText(QString::fromUtf8("PKT 0x01,0x02\nPKT 0xAA,0xBB\n"));
+
+  // Starting campaign locks Packets step and auto-logs test #1.
+  window_.SetRunStatus(QString::fromUtf8("Running"),
+                       QString::fromUtf8("Running..."));
+  window_.SetCampaignControls(false, true, false, true);
+
+  EXPECT_FALSE(start_btn->isEnabled());
+  EXPECT_TRUE(pause_btn->isEnabled());
+  EXPECT_TRUE(stop_btn->isEnabled());
+  EXPECT_FALSE(packets_step->isEnabled());
+  ASSERT_EQ(run_tree->topLevelItemCount(), 1);
+  EXPECT_EQ(run_tree->topLevelItem(0)->text(2), QString::fromUtf8("Running"));
+
+  // Expanding auto-logged test populates its steps.
+  run_tree->topLevelItem(0)->setExpanded(true);
+  EXPECT_EQ(run_tree->topLevelItem(0)->childCount(), 2);
+
+  // Ending campaign unlocks Packets step and updates top test status.
+  window_.SetRunStatus(QString::fromUtf8("Finished"),
+                       QString::fromUtf8("Done."));
+  window_.SetCampaignControls(true, false, false, false);
+
+  EXPECT_TRUE(packets_step->isEnabled());
+  EXPECT_EQ(run_tree->topLevelItem(0)->text(2), QString::fromUtf8("Finished"));
+}
+
+TEST_F(MainWindowTest, PanelsSmokeTest) {
+  auto* bar =
+      window_.findChild<QProgressBar*>(QString::fromUtf8("progress_bar"));
+  auto* done_lbl = Label("res_done");
+  auto* run_name = Label("run_name");
+  auto* status_rate = Label("status_rate");
+  auto* devices_tree = Tree("devices_tree");
+  auto* event_tree = Tree("event_tree");
+
+  ASSERT_NE(bar, nullptr);
+  ASSERT_NE(done_lbl, nullptr);
+  ASSERT_NE(run_name, nullptr);
+  ASSERT_NE(status_rate, nullptr);
+  ASSERT_NE(devices_tree, nullptr);
+  ASSERT_NE(event_tree, nullptr);
+
+  window_.SetProgress(50, 200);
+  EXPECT_EQ(bar->value(), 25);
+
+  Results results{};
+  results.done = 1250;
+  window_.SetResults(results);
+  EXPECT_EQ(done_lbl->text(), QString::fromUtf8("1,250"));
+
+  RunInfo info;
+  info.name = QString::fromUtf8("TestRun");
+  window_.SetRunInfo(info);
+  EXPECT_EQ(run_name->text(), QString::fromUtf8("TestRun"));
+
+  window_.SetTiming(QString::fromUtf8("00:00:30"),
+                    QString::fromUtf8("20 pkt/s"));
+  EXPECT_EQ(status_rate->text(), QString::fromUtf8("Rate: 20 pkt/s"));
+
+  window_.SetDevice(DeviceRole::kInjector, QString::fromUtf8("COM3"),
+                    QString::fromUtf8("Connected"),
+                    QString::fromUtf8("Healthy"));
+  EXPECT_EQ(devices_tree->topLevelItem(0)->text(1), QString::fromUtf8("COM3"));
+
+  window_.AppendEvent(QString::fromUtf8("ERROR"), QString::fromUtf8("App"),
+                      QString::fromUtf8("Failed"));
+  EXPECT_EQ(event_tree->topLevelItemCount(), 3);
 }
 
 TEST_F(MainWindowTest, ExitRun) {
-  auto* exit_btn = ExitRunButton();
+  auto* exit_btn = Button("exit_run");
   ASSERT_NE(exit_btn, nullptr);
-
   QSignalSpy exit_spy(&window_, &MainWindow::ExitRunRequested);
 
-  EXPECT_TRUE(window_.close());
+  ASSERT_TRUE(window_.close());
   EXPECT_EQ(exit_spy.count(), 0);
 
   window_.SetRunLoaded(true);
-  QTimer::singleShot(0, []() {
-    for (QWidget* widget : QApplication::topLevelWidgets()) {
-      if (auto* box = qobject_cast<QMessageBox*>(widget)) {
-        if (box->isVisible() && box->defaultButton() != nullptr) {
-          box->defaultButton()->click();
-        }
-      }
-    }
-  });
+  ASSERT_TRUE(exit_btn->isEnabled());
+
+  ClickMessageBox(QMessageBox::AcceptRole);
+  exit_btn->click();
+  EXPECT_EQ(exit_spy.count(), 1);
+
+  ClickMessageBox(QMessageBox::RejectRole);
   exit_btn->click();
   EXPECT_EQ(exit_spy.count(), 1);
 }
@@ -197,6 +352,4 @@ TEST_F(MainWindowTest, ExitRun) {
 // TODO(Nader): Add unit tests once remaining MainWindow features are
 // implemented:
 // - Protocol/layer (step 3) and network settings (step 4) signals.
-// - Execution toolbar buttons (Start, Pause, Resume, Stop, Save run).
-// - Devices & health tree, Results summary, Run info, Progress bar, and
-// Run/Event logs updates.
+// - Save run button and Run/Event log verbosity filtering.
