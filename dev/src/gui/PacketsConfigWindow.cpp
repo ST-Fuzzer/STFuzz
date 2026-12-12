@@ -212,7 +212,7 @@ QString TestLineProblem(const QString& line) {
   const QStringList parts =
       line.simplified().split(QChar(u' '), Qt::SkipEmptyParts);
   if (parts.isEmpty() ||
-      parts.at(0).compare(Text(kTxStartWord), Qt::CaseInsensitive) != 0) {
+      parts.at(0).compare(Text(kTxStartWord), Qt::CaseSensitive) != 0) {
     return Text("must start with TX_start.");
   }
   if (parts.size() <= kTxBytesIndex) {

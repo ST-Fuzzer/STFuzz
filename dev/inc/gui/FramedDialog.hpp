@@ -5,6 +5,7 @@
 
 class QFrame;
 class QHideEvent;
+class QMouseEvent;
 class QPushButton;
 class QShowEvent;
 class QVBoxLayout;
@@ -31,6 +32,7 @@ class FramedDialog : public QDialog {
 
   void showEvent(QShowEvent* event) override;
   void hideEvent(QHideEvent* event) override;
+  void mousePressEvent(QMouseEvent* event) override;
 
  private:
   void ShowDim();
