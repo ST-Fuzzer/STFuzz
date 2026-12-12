@@ -14,6 +14,7 @@ enum class ErrorCode : uint8_t {
   kNotInitialized,
   kTimeout,
   kNotSupportedFunctionality,
+  kInvalidState,
 
   // Adaptors: Config (130 - 149)
   kConfigFileNotFound = 130,
