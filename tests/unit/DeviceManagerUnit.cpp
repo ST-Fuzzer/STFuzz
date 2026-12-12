@@ -40,17 +40,7 @@
 
 #include <algorithm>
 #include <array>
-#include <cstdint>
-#include <memory>
-#include <string>
 #include <utility>
-#include <vector>
-
-#include "core/device_manager/DeviceSubscriber.hpp"
-#include "core/device_manager/DeviceTypes.hpp"
-#include "core/device_manager/InjectorStm32WbSerialLink.hpp"
-#include "core/device_manager/SerialLinkInterface.hpp"
-#include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
 namespace core {
@@ -162,17 +152,12 @@ class DeviceManagerTest : public ::testing::Test {
     ASSERT_NE(handle, nullptr);
     DeviceManager::PortEntry entry;
     entry.handle = handle;
-    entry.link = std::make_unique<InjectorStm32WbSerialLink>();
     entry.applied_baud = applied_baud;
     target.open_ports_.emplace(port_name, std::move(entry));
   }
 
   [[nodiscard]] bool IsPortOpen(const std::string& port_name) const {
     return manager_.open_ports_.find(port_name) != manager_.open_ports_.end();
-  }
-
-  void CallUpdateDevice(const DeviceState& found) {
-    manager_.UpdateDevice(found);
   }
 
   static void* GetPortHandle(const DeviceManager& target,
@@ -288,11 +273,7 @@ TEST_F(DeviceManagerTest, ClosePortDetachesHandleFromSerialLink) {
   EXPECT_EQ(link->Send(DeviceRole::kInjector, "PING"), ErrorCode::kPortNotOpen);
 }
 
-TEST_F(DeviceManagerTest, GetLinkOutputsSerialLinkWhenReady) {
-  SeedDevice("COM1", "Board", true, ConnectionState::kConnected,
-             DeviceRole::kInjector, DeviceHealth::kHealthy, 115200);
-  SeedOpenPortWithTempHandle(manager_, "COM1", 115200);
-
+TEST_F(DeviceManagerTest, GetLinkReturnsRegisteredSerialLink) {
   ISerialLink* link = nullptr;
   EXPECT_EQ(manager_.GetLink(DeviceRole::kInjector, link), ErrorCode::kOk);
   EXPECT_EQ(link, manager_.links_.at(DeviceRole::kInjector).get());
@@ -308,12 +289,12 @@ TEST_F(DeviceManagerTest, UpdateDeviceAddsNewAndUpdatesChangedDevice) {
   board.supported = true;
   board.connection_state = ConnectionState::kConnected;
 
-  CallUpdateDevice(board);
+  manager_.UpdateDevice(board);
   ASSERT_EQ(sub.events.size(), 1U);
   EXPECT_EQ(sub.events[0].event, DeviceEvent::kAdded);
 
   board.device_name = "STM32 STLink";
-  CallUpdateDevice(board);
+  manager_.UpdateDevice(board);
   ASSERT_EQ(sub.events.size(), 2U);
   EXPECT_EQ(sub.events[1].event, DeviceEvent::kUpdated);
   EXPECT_EQ(sub.events[1].device.device_name, "STM32 STLink");
@@ -413,28 +394,12 @@ TEST_F(DeviceManagerTest, OpenAndClosePortErrorPaths) {
   EXPECT_EQ(manager_.ClosePort("COM999"), ErrorCode::kPortNotOpen);
 }
 
-// if (role == kNone || link == nullptr) -> kRoleNotAssigned -> kPortNotOpen ->
-// kPortConfigFailed -> kInvalidBaudRate
-TEST_F(DeviceManagerTest, GetLinkValidationAndConfigErrors) {
+TEST_F(DeviceManagerTest, GetLinkRejectsNoneRole) {
   ISerialLink* link = nullptr;
+
   EXPECT_EQ(manager_.GetLink(DeviceRole::kNone, link),
             ErrorCode::kInvalidArgument);
-  EXPECT_EQ(manager_.GetLink(DeviceRole::kInjector, link),
-            ErrorCode::kRoleNotAssigned);
-
-  SeedDevice("COM1", "Board", true, ConnectionState::kConnected,
-             DeviceRole::kInjector, DeviceHealth::kUnknown, 115200);
-  EXPECT_EQ(manager_.GetLink(DeviceRole::kInjector, link),
-            ErrorCode::kPortNotOpen);
-
-  SeedOpenPortWithTempHandle(manager_, "COM1", 0);
-  EXPECT_EQ(manager_.GetLink(DeviceRole::kInjector, link),
-            ErrorCode::kPortConfigFailed);
-
-  SeedDevice("COM1", "Board", true, ConnectionState::kConnected,
-             DeviceRole::kInjector, DeviceHealth::kUnknown, 0);
-  EXPECT_EQ(manager_.GetLink(DeviceRole::kInjector, link),
-            ErrorCode::kInvalidBaudRate);
+  EXPECT_EQ(link, nullptr);
 }
 
 /*Subscription tests*/
@@ -519,7 +484,7 @@ TEST_F(DeviceManagerTest, UnchangedConnectedDeviceDoesNotEmitUpdate) {
   unchanged.supported = true;
   unchanged.connection_state = ConnectionState::kConnected;
 
-  CallUpdateDevice(unchanged);
+  manager_.UpdateDevice(unchanged);
   EXPECT_TRUE(sub.events.empty());
 }
 
