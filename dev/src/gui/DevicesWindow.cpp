@@ -221,7 +221,8 @@ DevicesWindow::DevicesWindow(QWidget* parent)
   type_combo_->setCurrentIndex(-1);
   port_combo_->setPlaceholderText(Text("Select a port"));
   port_combo_->setCurrentIndex(-1);
-  for (const int rate : {9600, 19200, 38400, 57600, 115200, 230400, 460800}) {
+  for (const int rate :
+       {9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600}) {
     baud_combo_->addItem(QString::number(rate));
   }
   baud_combo_->setCurrentText(QString::number(kDefaultBaudRate));
@@ -444,12 +445,14 @@ void DevicesWindow::RebuildPortCombo(const QString& wanted_port) {
       text += Text(" ") + QChar(u'\u2013') + Text(" ") + port.description;
     }
     const int owner = PortOwner(port.name, role);
-    if (owner >= 0) {
+    if (!port.supported) {
+      text += Text("  (not supported)");
+    } else if (owner >= 0) {
       text +=
           Text("  (in use by the ") + role_combo_->itemText(owner) + Text(")");
     }
     port_combo_->addItem(text, port.name);
-    if (owner >= 0 && model != nullptr) {
+    if ((!port.supported || owner >= 0) && model != nullptr) {
       model->item(port_combo_->count() - 1)->setEnabled(false);
     }
   }
