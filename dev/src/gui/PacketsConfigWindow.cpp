@@ -47,12 +47,11 @@ constexpr const char* kInstructionText =
     "Packets: hexadecimal bytes in packet order, each byte with 0x, "
     "one packet per line";
 constexpr const char* kExampleText =
-    "TxStart <length>,<header bytes>,[<data bytes>]* [<nb_frame>] "
+    "TX_start <length>,<header bytes>,[<data bytes>]* [<nb_frame>] "
     "[<delay_in_ms>] [<stopOnTxFailed>] [<RSSIThreshold>]\n"
     "\n"
     "Example:\n"
-    "TxStart 0x0F 0x41 0x88 0x01 0x34 0x12 0x00 0x00 0x01 0x00 0x11 0x22 "
-    "0x33 0x44 100";
+    "TX_start 0x0C,0x01,0x08,0x01,0x22,0x11,0xFF,0xFF,0xB5,0xB6,0xB8";
 
 constexpr int kWindowWidth = 860;
 constexpr int kEditorHeight = 230;
@@ -171,15 +170,19 @@ struct PacketCheck {
   QString error;
 };
 
-constexpr const char* kTxStartWord = "TxStart";
+constexpr const char* kTxStartWord = "TX_start";
 constexpr const char* kTxHexDigits = "0123456789abcdefABCDEF";
 constexpr int kTxPrefixLength = 2;
 constexpr int kTxDigitsPerByte = 2;
-constexpr int kTxHexBase = 16;
-constexpr qsizetype kTxLenIndex = 4;
-constexpr qsizetype kTxFirstFrameIndex = 5;
+constexpr qsizetype kTxMinBytes = 2;
+constexpr qsizetype kTxMaxOptions = 4;
+constexpr qsizetype kTxBytesIndex = 1;
+constexpr qsizetype kTxFirstOptionIndex = 2;
 
 QString ByteProblem(const QString& token) {
+  if (token.isEmpty()) {
+    return Text("has an empty byte; separate bytes with commas, no spaces.");
+  }
   if (!token.startsWith(Text("0x"), Qt::CaseInsensitive)) {
     return Text("has a byte without the 0x prefix: ") + token;
   }
@@ -196,53 +199,46 @@ QString ByteProblem(const QString& token) {
   return {};
 }
 
-QString CountProblem(const QStringList& tail) {
-  if (tail.size() != 1) {
-    return Text("needs one whole number after #.");
-  }
+QString OptionProblem(const QString& option) {
   bool ok = false;
-  const unsigned int count = tail.at(0).toUInt(&ok, kDecimalBase);
+  static_cast<void>(option.toInt(&ok, kDecimalBase));
   if (!ok) {
-    return Text("needs a whole number after #.");
-  }
-  if (count == 0U) {
-    return Text("needs a count of at least 1 after #.");
+    return Text("has a setting that is not a whole number: ") + option;
   }
   return {};
 }
 
 QString TestLineProblem(const QString& line) {
-  const qsizetype hash = line.indexOf(QChar(u'#'));
-  if (hash < 0) {
-    return Text("needs #<count> at the end.");
+  const QStringList parts =
+      line.simplified().split(QChar(u' '), Qt::SkipEmptyParts);
+  if (parts.isEmpty() ||
+      parts.at(0).compare(Text(kTxStartWord), Qt::CaseSensitive) != 0) {
+    return Text("must start with TX_start.");
   }
-  if (line.indexOf(QChar(u'#'), hash + 1) >= 0) {
-    return Text("has more than one #.");
+  if (parts.size() <= kTxBytesIndex) {
+    return Text("needs the bytes after TX_start, like 0x0C,0x01,0x08.");
   }
-  const QStringList head =
-      line.left(hash).simplified().split(QChar(u' '), Qt::SkipEmptyParts);
-  if (head.isEmpty() ||
-      head.at(0).compare(Text(kTxStartWord), Qt::CaseInsensitive) != 0) {
-    return Text("must start with TxStart.");
+  const QStringList bytes = parts.at(kTxBytesIndex).split(QChar(u','));
+  if (bytes.size() < kTxMinBytes) {
+    return Text("needs the length and at least one header byte.");
   }
-  if (head.size() <= kTxFirstFrameIndex) {
-    return Text("needs channel, power, CCA, len and the frame after TxStart.");
-  }
-  for (qsizetype i = 1; i < head.size(); ++i) {
-    const QString error = ByteProblem(head.at(i));
+  for (const QString& byte : bytes) {
+    const QString error = ByteProblem(byte);
     if (!error.isEmpty()) {
       return error;
     }
   }
-  const qsizetype declared =
-      head.at(kTxLenIndex).mid(kTxPrefixLength).toInt(nullptr, kTxHexBase);
-  const qsizetype actual = head.size() - kTxFirstFrameIndex;
-  if (declared != actual) {
-    return Text("has len ") + head.at(kTxLenIndex) + Text(" but ") +
-           QString::number(actual) + Text(" bytes follow it.");
+  if (parts.size() - kTxFirstOptionIndex > kTxMaxOptions) {
+    return Text("has more than ") + QString::number(kTxMaxOptions) +
+           Text(" settings after the bytes.");
   }
-  return CountProblem(
-      line.mid(hash + 1).simplified().split(QChar(u' '), Qt::SkipEmptyParts));
+  for (qsizetype i = kTxFirstOptionIndex; i < parts.size(); ++i) {
+    const QString error = OptionProblem(parts.at(i));
+    if (!error.isEmpty()) {
+      return error;
+    }
+  }
+  return {};
 }
 
 PacketCheck CheckPackets(const QString& text) {
