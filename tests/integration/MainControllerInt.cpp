@@ -11,7 +11,6 @@
 #include <string>
 #include <string_view>
 #include <thread>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -72,6 +71,9 @@ constexpr std::string_view kSamplePacket = "PKT_0123456789ABCDEF0123456789\n";
 constexpr int kDefaultBaud = 115200;
 constexpr int kMidBaud = 230400;
 constexpr int kHighBaud = 460800;
+constexpr std::size_t kDrainChunkSize = 4096;
+constexpr std::size_t kReadVerifyMaxBytes = 256;
+constexpr auto kDefaultWaitTimeout = std::chrono::seconds(5);
 
 #ifdef _WIN32
 void* BadHandle() { return INVALID_HANDLE_VALUE; }
@@ -198,7 +200,8 @@ bool HasPipeData(void* handle) {
   pollfd pfd{};
   pfd.fd = HandleToFd(handle);
   pfd.events = POLLIN;
-  return poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN) != 0;
+  return poll(&pfd, 1, 0) > 0 &&
+         (static_cast<std::uint16_t>(pfd.revents) & POLLIN) != 0;
 }
 
 std::string ReadSome(void* handle, std::size_t max_bytes) {
@@ -348,7 +351,7 @@ class MainControllerIntTest : public ::testing::Test {
 
   bool WaitForCampaignState(
       cmp::CampaignState expected,
-      std::chrono::milliseconds timeout = std::chrono::seconds(5)) {
+      std::chrono::milliseconds timeout = kDefaultWaitTimeout) {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (std::chrono::steady_clock::now() < deadline) {
       if (campaign_->State() == expected) {
@@ -364,7 +367,7 @@ class MainControllerIntTest : public ::testing::Test {
     std::thread drainer([this, &done] {
       while (!done.load()) {
         if (HasPipeData(read_pipe_)) {
-          static_cast<void>(ReadSome(read_pipe_, 4096));
+          static_cast<void>(ReadSome(read_pipe_, kDrainChunkSize));
         } else {
           std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -550,7 +553,7 @@ TEST_F(MainControllerIntTest,
   EXPECT_FALSE(last_controls_.can_stop);
 
   ASSERT_TRUE(Rewind(file_view));
-  EXPECT_EQ(ReadSome(file_view, 256), "CMD_PINGCMD_FUZZ");
+  EXPECT_EQ(ReadSome(file_view, kReadVerifyMaxBytes), "CMD_PINGCMD_FUZZ");
 }
 
 TEST_F(MainControllerIntTest,

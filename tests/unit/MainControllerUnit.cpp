@@ -38,6 +38,8 @@ using dm::DeviceRole;
 using dm::ISerialLink;
 using utils::ErrorCode;
 
+constexpr int kDefaultBaud = 115200;
+
 class MainControllerTest : public ::testing::Test {
  protected:
   MainControllerTest() : config_(Device::kStm32wb55, Protocol::kIeee802154) {}
@@ -76,7 +78,7 @@ TEST_F(MainControllerTest, ConstructorLoadsVendorIdAndInitializesRoles) {
 TEST_F(MainControllerTest, OperationsBeforeBindingCallbacksDoNotCrash) {
   EXPECT_NO_FATAL_FAILURE({
     controller_->RefreshPorts();
-    controller_->Connect(DeviceRole::kInjector, "COM1", 115200, "BLE");
+    controller_->Connect(DeviceRole::kInjector, "COM1", kDefaultBaud, "BLE");
     controller_->SetPacketsText("FRAME_1\nFRAME_2");
     controller_->StartCampaign();
     controller_->PauseCampaign();
