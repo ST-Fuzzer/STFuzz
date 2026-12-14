@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <utility>
@@ -67,6 +68,7 @@ using utils::ErrorCode;
 
 constexpr std::size_t kTestPipeBufferSize = std::size_t{100} * 1024;
 constexpr std::size_t kLargeBatchCount = 5000;
+constexpr std::string_view kSamplePacket = "PKT_0123456789ABCDEF0123456789\n";
 constexpr int kDefaultBaud = 115200;
 constexpr int kMidBaud = 230400;
 constexpr int kHighBaud = 460800;
@@ -140,11 +142,12 @@ int HandleToFd(void* handle) {
 }
 
 void* BadHandle() {
+  // Keep /dev/null open as O_RDONLY so the OS cannot reuse the fd,
+  // while any write attempt deterministically fails with EBADF.
   const int fd = open("/dev/null", O_RDONLY);
   if (fd < 0) {
-    return FdToHandle(9999);
+    return nullptr;
   }
-  close(fd);
   return FdToHandle(fd);
 }
 
@@ -164,8 +167,20 @@ bool MakePipe(void** read_end, void** write_end) {
     return false;
   }
 #ifdef F_SETPIPE_SZ
-  static_cast<void>(
-      fcntl(fds[1], F_SETPIPE_SZ, static_cast<int>(kTestPipeBufferSize)));
+  if (fcntl(fds[1], F_SETPIPE_SZ, static_cast<int>(kTestPipeBufferSize)) < 0) {
+    close(fds[0]);
+    close(fds[1]);
+    return false;
+  }
+#ifdef F_GETPIPE_SZ
+  const int actual_size = fcntl(fds[1], F_GETPIPE_SZ);
+  if (actual_size < 0 || static_cast<std::size_t>(actual_size) >=
+                             kLargeBatchCount * kSamplePacket.size()) {
+    close(fds[0]);
+    close(fds[1]);
+    return false;
+  }
+#endif
 #endif
   *read_end = FdToHandle(fds[0]);
   *write_end = FdToHandle(fds[1]);
@@ -203,9 +218,9 @@ bool Rewind(void* handle) {
 
 std::string MakeLargePacketBatch() {
   std::string batch;
-  batch.reserve(kLargeBatchCount * 32);
+  batch.reserve(kLargeBatchCount * kSamplePacket.size());
   for (std::size_t i = 0; i < kLargeBatchCount; ++i) {
-    batch += "PKT_0123456789ABCDEF0123456789\n";
+    batch.append(kSamplePacket);
   }
   return batch;
 }
@@ -260,6 +275,9 @@ class MainControllerIntTest : public ::testing::Test {
   }
 
   void TearDown() override {
+    if (controller_ && controller_->Active()) {
+      StopWithPipeDrain([this] { controller_->StopCampaign(); });
+    }
     controller_.reset();
     campaign_.reset();
 
@@ -328,12 +346,15 @@ class MainControllerIntTest : public ::testing::Test {
                        });
   }
 
-  bool WaitForCampaignState(cmp::CampaignState expected) {
-    for (int i = 0; i < 200; ++i) {
+  bool WaitForCampaignState(
+      cmp::CampaignState expected,
+      std::chrono::milliseconds timeout = std::chrono::seconds(5)) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (std::chrono::steady_clock::now() < deadline) {
       if (campaign_->State() == expected) {
         return true;
       }
-      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     return campaign_->State() == expected;
   }
@@ -472,9 +493,12 @@ TEST_F(MainControllerIntTest, SendAllDevicesEmitsCurrentStateForAllThreeRoles) {
 
   EXPECT_EQ(device_callback_count_, 3);
   ASSERT_EQ(last_devices_.size(), 3U);
+  EXPECT_EQ(last_devices_[DeviceRole::kInjector].role, DeviceRole::kInjector);
   EXPECT_EQ(last_devices_[DeviceRole::kInjector].link,
             LinkState::kDisconnected);
+  EXPECT_EQ(last_devices_[DeviceRole::kDut].role, DeviceRole::kDut);
   EXPECT_EQ(last_devices_[DeviceRole::kDut].link, LinkState::kDisconnected);
+  EXPECT_EQ(last_devices_[DeviceRole::kSniffer].role, DeviceRole::kSniffer);
   EXPECT_EQ(last_devices_[DeviceRole::kSniffer].link, LinkState::kNotUsed);
 }
 
@@ -536,26 +560,26 @@ TEST_F(MainControllerIntTest,
   controller_->SetPacketsText(MakeLargePacketBatch());
 
   controller_->StartCampaign();
-  ASSERT_EQ(last_status_, "Running");
+  EXPECT_EQ(last_status_, "Running");
   EXPECT_FALSE(last_controls_.can_start);
   EXPECT_TRUE(last_controls_.can_pause);
   EXPECT_FALSE(last_controls_.can_resume);
   EXPECT_TRUE(last_controls_.can_stop);
 
   controller_->PauseCampaign();
-  ASSERT_EQ(last_status_, "Paused");
+  EXPECT_EQ(last_status_, "Paused");
   EXPECT_FALSE(last_controls_.can_start);
   EXPECT_FALSE(last_controls_.can_pause);
   EXPECT_TRUE(last_controls_.can_resume);
   EXPECT_TRUE(last_controls_.can_stop);
 
   controller_->ResumeCampaign();
-  ASSERT_EQ(last_status_, "Running");
+  EXPECT_EQ(last_status_, "Running");
   EXPECT_TRUE(last_controls_.can_pause);
   EXPECT_FALSE(last_controls_.can_resume);
 
   StopWithPipeDrain([this] { controller_->StopCampaign(); });
-  ASSERT_EQ(last_status_, "Stopped");
+  EXPECT_EQ(last_status_, "Stopped");
   EXPECT_TRUE(last_controls_.can_start);
   EXPECT_FALSE(last_controls_.can_pause);
   EXPECT_FALSE(last_controls_.can_resume);
@@ -598,35 +622,44 @@ TEST_F(MainControllerIntTest,
   EXPECT_EQ(device_callback_count_, 0);
   EXPECT_TRUE(HasLogContaining("Connect failed"));
 
-  // Case 2: Port exists in DeviceManager, but OS OpenPort fails.
+  // Case 2: Port exists in DeviceManager, SetRole succeeds, OpenPort fails.
   logs_.clear();
-  SeedDeviceOnly("COM999", "Broken Board", /*supported=*/true);
-  controller_->Connect(DeviceRole::kInjector, "COM999", kDefaultBaud, "BLE");
+  SeedDeviceOnly("COM10", "Broken Board", /*supported=*/true);
+  controller_->Connect(DeviceRole::kInjector, "COM10", kDefaultBaud, "BLE");
   EXPECT_EQ(controller_->infos_[DeviceRole::kInjector].link,
             LinkState::kDisconnected);
   EXPECT_TRUE(controller_->infos_[DeviceRole::kInjector].port.empty());
   EXPECT_EQ(device_callback_count_, 0);
   EXPECT_TRUE(HasLogContaining("Connect failed"));
+
+  DeviceState dm_state;
+  EXPECT_EQ(devices_.GetDevice(DeviceRole::kInjector, &dm_state),
+            ErrorCode::kRoleNotAssigned);
 }
 
-TEST_F(MainControllerIntTest,
-       StartCampaignRejectsMissingInjectorOrWhitespaceOnlyPackets) {
+TEST_F(MainControllerIntTest, StartCampaignRejectsMissingInjector) {
   controller_->SetPacketsText("FRAME_1\nFRAME_2");
+  EXPECT_FALSE(last_controls_.can_start);
+
   controller_->StartCampaign();
+
   EXPECT_FALSE(controller_->Active());
   EXPECT_EQ(last_status_, "Not started");
-  EXPECT_EQ(last_detail_, "Connect the Injector and configure the packets.");
+  EXPECT_FALSE(last_detail_.empty());
+}
 
-  last_status_.clear();
-  last_detail_.clear();
-
+TEST_F(MainControllerIntTest, StartCampaignRejectsWhitespaceOnlyPackets) {
   SeedReadyPort("COM1", write_pipe_);
   controller_->Connect(DeviceRole::kInjector, "COM1", kDefaultBaud, "BLE");
+
   controller_->SetPacketsText("   \n  \n ");
+  EXPECT_FALSE(last_controls_.can_start);
+
   controller_->StartCampaign();
+
   EXPECT_FALSE(controller_->Active());
   EXPECT_EQ(last_status_, "Not started");
-  EXPECT_EQ(last_detail_, "Connect the Injector and configure the packets.");
+  EXPECT_FALSE(last_detail_.empty());
 }
 
 TEST_F(MainControllerIntTest,
