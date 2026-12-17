@@ -8,7 +8,7 @@ add_library(stfuzz_gui STATIC
   DevicesWindow.cpp
   PacketsConfigWindow.cpp
   PreviewRunWindow.cpp
-  MainControllerAdapter.cpp
+  GuiAdapter.cpp
   ${STFUZZ_INC}/gui/RunNameAndPathWindow.hpp
   ${STFUZZ_INC}/gui/DevicesWindow.hpp
   ${STFUZZ_INC}/gui/PacketsConfigWindow.hpp
@@ -16,7 +16,7 @@ add_library(stfuzz_gui STATIC
   ${STFUZZ_INC}/gui/FramedDialog.hpp
   ${STFUZZ_INC}/gui/GuiStyle.hpp
   ${STFUZZ_INC}/gui/MainWindow.hpp
-  ${STFUZZ_INC}/gui/MainControllerAdapter.hpp
+  ${STFUZZ_INC}/gui/GuiAdapter.hpp
   ${STFUZZ_INC}/gui/StartWindow.hpp
   ${STFUZZ_INC}/gui/WindowController.hpp
 )
