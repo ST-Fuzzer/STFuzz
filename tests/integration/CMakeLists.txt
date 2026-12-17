@@ -1,4 +1,7 @@
-add_executable(integration_test integration_placeholder.cpp)
+add_executable(integration_test
+ AdaptorDeviceManagerInt.cpp
+ MainControllerInt.cpp
+ )
 target_link_libraries(integration_test PRIVATE stfuzz_test_main)
-target_link_libraries(integration_test PRIVATE stfuzz_core)
+target_link_libraries(integration_test PRIVATE stfuzz_core stfuzz_main_controller)
 gtest_discover_tests(integration_test PROPERTIES LABELS integration)
