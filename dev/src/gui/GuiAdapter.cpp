@@ -137,7 +137,7 @@ void GuiAdapter::SetPacketsText(const QString& text) {
 void GuiAdapter::ExitRun() { controller_.ExitRun(); }
 void GuiAdapter::SendAllDevices() { controller_.SendAllDevices(); }
 
-void GuiAdapter::AttachMainWindow(main_window::MainWindow* window) {
+void GuiAdapter::AttachMainWindow(main_window::MainWindow* window) const {
   using MainWin = main_window::MainWindow;
   if (window == nullptr) {
     return;
@@ -159,7 +159,7 @@ void GuiAdapter::AttachMainWindow(main_window::MainWindow* window) {
 }
 
 void GuiAdapter::AttachWindowController(
-    window_controller::WindowController* controller) {
+    window_controller::WindowController* controller) const {
   using Controller = window_controller::WindowController;
   if (controller == nullptr) {
     return;

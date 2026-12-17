@@ -22,8 +22,9 @@ class GuiAdapter : public QObject {
                       QObject* parent = nullptr);
   ~GuiAdapter() override;
 
-  void AttachMainWindow(main_window::MainWindow* window);
-  void AttachWindowController(window_controller::WindowController* controller);
+  void AttachMainWindow(main_window::MainWindow* window) const;
+  void AttachWindowController(
+      window_controller::WindowController* controller) const;
   void AttachDevicesWindow(devices_window::DevicesWindow* window);
 
  public slots:
