@@ -1,3 +1,13 @@
+/**
+ * File: MainWindowUnit.cpp
+ * Test Suite: `MainWindowTest`
+ * Target: `stfuzz::gui::main_window::MainWindow`
+ * Description: Unit tests verifying `MainWindow` initialization, step state
+ *   transitions, run loading and reset, status badge and bar updates,
+ *   navigation and campaign button signals, campaign lifecycle and auto run
+ *   logging, panel updates, and exit-run confirmation flow.
+ */
+
 #include <QtCore/qbytearray.h>
 #include <QtCore/qlist.h>
 #include <QtCore/qstring.h>
@@ -57,6 +67,23 @@ class MainWindowTest : public ::testing::Test {
   MainWindow window_;
 };
 
+/**
+ * ID: TC-MAIN-WIN-001
+ * Objective: Verify a newly constructed `MainWindow` starts with no active
+ *   run loaded, enables `"new_run"`, `"open_run"`, and the first step, and
+ *   disables `"exit_run"`, `"start"`, `"stop"`, and later steps.
+ *
+ * Steps:
+ *   1. Inspect `window_.run_loaded()`, toolbar buttons (`"new_run"`,
+ *      `"open_run"`, `"exit_run"`, `"start"`, `"stop"`), and `StepButtons()`
+ *      on a default `MainWindow`.
+ *
+ * Expected Value:
+ *   - `run_loaded()` is `false`; all 5 step buttons exist.
+ *   - `"new_run"`, `"open_run"`, and `Step::kRunNameAndPath` are enabled,
+ *     while `"exit_run"`, `"start"`, `"stop"`, `Step::kDevices`, and
+ *     `Step::kPacketsConfiguration` are disabled.
+ */
 TEST_F(MainWindowTest, Initialization) {
   auto* new_btn = Button("new_run");
   auto* open_btn = Button("open_run");
@@ -85,6 +112,20 @@ TEST_F(MainWindowTest, Initialization) {
       steps.at(static_cast<int>(Step::kPacketsConfiguration))->isEnabled());
 }
 
+/**
+ * ID: TC-MAIN-WIN-002
+ * Objective: Verify `SetStepState()` updates both the target step button's
+ *   enabled state and its `step_status` label across `kNotDone`, `kDone`, and
+ *   `kLocked`.
+ *
+ * Steps:
+ *   1. Call `window_.SetStepState(Step::kDevices, StepState::kNotDone)`,
+ *      `StepState::kDone`, and `StepState::kLocked` sequentially.
+ *
+ * Expected Value:
+ *   - `kNotDone` enables `Step::kDevices` with status `"Not done"`; `kDone`
+ *     keeps it enabled with `"Done"`; `kLocked` disables it with `"Locked"`.
+ */
 TEST_F(MainWindowTest, SetStepState) {
   const QList<QPushButton*> steps = StepButtons();
   ASSERT_EQ(steps.size(), 5);
@@ -107,6 +148,27 @@ TEST_F(MainWindowTest, SetStepState) {
   EXPECT_EQ(status_1->text(), QString::fromUtf8("Locked"));
 }
 
+/**
+ * ID: TC-MAIN-WIN-003
+ * Objective: Verify `SetRunLoaded()` toggles toolbar run actions (`"new_run"`,
+ *   `"open_run"`, `"exit_run"`) and resets controls, steps, results, and
+ *   trees when unloading a run.
+ *
+ * Steps:
+ *   1. Populate `Step::kDevices` (`kDone`), campaign controls, results
+ *      (`done = 10`), `kInjector` device (`"COM1"`), and a run tree entry,
+ *      then call `window_.SetRunLoaded(true)`.
+ *   2. Call `window_.SetRunLoaded(false)`.
+ *
+ * Expected Value:
+ *   - With `true`, `run_loaded()` is `true`, `"new_run"` and `"open_run"` are
+ *     disabled, and `"exit_run"` and `Step::kDevices` are enabled.
+ *   - With `false`, `run_loaded()` is `false`, `"new_run"`, `"open_run"`, and
+ *     `Step::kRunNameAndPath` are enabled, `"exit_run"`, `"start"`,
+ *     `Step::kDevices`, and `Step::kPacketsConfiguration` are disabled,
+ *     `"res_done"` resets to `"—"` (`"\u2014"`), `"run_tree"` is empty, and
+ *     the first device row status resets to `"Not selected"`.
+ */
 TEST_F(MainWindowTest, SetRunLoadedAndReset) {
   auto* new_btn = Button("new_run");
   auto* open_btn = Button("open_run");
@@ -160,6 +222,19 @@ TEST_F(MainWindowTest, SetRunLoadedAndReset) {
             QString::fromUtf8("Not selected"));
 }
 
+/**
+ * ID: TC-MAIN-WIN-004
+ * Objective: Verify `SetRunStatus()` updates the header state badge, main
+ *   status message, and status bar state label.
+ *
+ * Steps:
+ *   1. Call `window_.SetRunStatus("Ready", "All required steps configured.")`.
+ *
+ * Expected Value:
+ *   - `"state_badge"` displays `"Ready"`, `"status_message"` displays
+ *     `"All required steps configured."`, and `"status_state"` displays
+ *     `"State: Ready"`.
+ */
 TEST_F(MainWindowTest, SetRunStatus) {
   auto* badge = Label("state_badge");
   auto* message = Label("status_message");
@@ -177,6 +252,25 @@ TEST_F(MainWindowTest, SetRunStatus) {
   EXPECT_EQ(bar_state->text(), QString::fromUtf8("State: Ready"));
 }
 
+/**
+ * ID: TC-MAIN-WIN-005
+ * Objective: Verify clicking `"new_run"`, enabled wizard step buttons, and
+ *   campaign control buttons emits their corresponding signals.
+ *
+ * Steps:
+ *   1. Attach `QSignalSpy` instances to `NewRunRequested`,
+ *      `RunNameAndPathRequested`, `DevicesRequested`, `PacketsRequested`,
+ *      `StartRequested`, `PauseRequested`, `ResumeRequested`, and
+ *      `StopRequested`.
+ *   2. Click `"new_run"` and `Step::kRunNameAndPath`, then set
+ *      `Step::kDevices` and `Step::kPacketsConfiguration` to `kNotDone` and
+ *      click both.
+ *   3. Call `window_.SetCampaignControls(true, true, true, true)` and click
+ *      `"start"`, `"pause"`, `"resume"`, and `"stop"`.
+ *
+ * Expected Value:
+ *   - Each of the eight signals is emitted exactly once (`count() == 1`).
+ */
 TEST_F(MainWindowTest, ButtonSignals) {
   auto* new_btn = Button("new_run");
   auto* start_btn = Button("start");
@@ -239,6 +333,29 @@ TEST_F(MainWindowTest, ButtonSignals) {
   EXPECT_EQ(stop_spy.count(), 1);
 }
 
+/**
+ * ID: TC-MAIN-WIN-006
+ * Objective: Verify starting and ending a campaign toggles control buttons and
+ *   locks/unlocks the packets step while automatically creating, expanding,
+ *   and updating the run log entry.
+ *
+ * Steps:
+ *   1. Set `Step::kPacketsConfiguration` to `kDone` and call
+ *      `SetPacketsText()` with two packet lines.
+ *   2. Call `SetRunStatus("Running", "Running...")` and
+ *      `SetCampaignControls(false, true, false, true)`.
+ *   3. Expand the top-level item in `"run_tree"`.
+ *   4. Call `SetRunStatus("Finished", "Done.")` and
+ *      `SetCampaignControls(true, false, false, false)`.
+ *
+ * Expected Value:
+ *   - While running, `"start"` and `Step::kPacketsConfiguration` are disabled,
+ *     `"pause"` and `"stop"` are enabled, and `"run_tree"` adds 1 item with
+ *     status `"Running"`.
+ *   - Expanding the item populates 2 child steps.
+ *   - When finished, `Step::kPacketsConfiguration` is re-enabled and the run
+ *     tree item status updates to `"Finished"`.
+ */
 TEST_F(MainWindowTest, CampaignLifecycleAndAutoRunLog) {
   auto* start_btn = Button("start");
   auto* pause_btn = Button("pause");
@@ -256,7 +373,6 @@ TEST_F(MainWindowTest, CampaignLifecycleAndAutoRunLog) {
   window_.SetStepState(Step::kPacketsConfiguration, StepState::kDone);
   window_.SetPacketsText(QString::fromUtf8("PKT 0x01,0x02\nPKT 0xAA,0xBB\n"));
 
-  // Starting campaign locks Packets step and auto-logs test #1.
   window_.SetRunStatus(QString::fromUtf8("Running"),
                        QString::fromUtf8("Running..."));
   window_.SetCampaignControls(false, true, false, true);
@@ -268,11 +384,9 @@ TEST_F(MainWindowTest, CampaignLifecycleAndAutoRunLog) {
   ASSERT_EQ(run_tree->topLevelItemCount(), 1);
   EXPECT_EQ(run_tree->topLevelItem(0)->text(2), QString::fromUtf8("Running"));
 
-  // Expanding auto-logged test populates its steps.
   run_tree->topLevelItem(0)->setExpanded(true);
   EXPECT_EQ(run_tree->topLevelItem(0)->childCount(), 2);
 
-  // Ending campaign unlocks Packets step and updates top test status.
   window_.SetRunStatus(QString::fromUtf8("Finished"),
                        QString::fromUtf8("Done."));
   window_.SetCampaignControls(true, false, false, false);
@@ -281,6 +395,24 @@ TEST_F(MainWindowTest, CampaignLifecycleAndAutoRunLog) {
   EXPECT_EQ(run_tree->topLevelItem(0)->text(2), QString::fromUtf8("Finished"));
 }
 
+/**
+ * ID: TC-MAIN-WIN-007
+ * Objective: Verify the summary, progress, timing, devices, and event panels
+ *   update correctly when their setter methods are called.
+ *
+ * Steps:
+ *   1. Call `SetProgress(50, 200)`, `SetResults()` with `done = 1250`,
+ *      `SetRunInfo()` with `name = "TestRun"`, and
+ *      `SetTiming("00:00:30", "20 pkt/s")`.
+ *   2. Call `SetDevice()` for `DeviceRole::kInjector` on `"COM3"` and
+ *      `AppendEvent("ERROR", "App", "Failed")`.
+ *
+ * Expected Value:
+ *   - `"progress_bar"` value is `25`, `"res_done"` is `"1,250"`, `"run_name"`
+ *     is `"TestRun"`, and `"status_rate"` is `"Rate: 20 pkt/s"`.
+ *   - The first `"devices_tree"` item shows `"COM3"` in column `1`, and
+ *     `"event_tree"` has `3` top-level items.
+ */
 TEST_F(MainWindowTest, PanelsSmokeTest) {
   auto* bar =
       window_.findChild<QProgressBar*>(QString::fromUtf8("progress_bar"));
@@ -324,6 +456,24 @@ TEST_F(MainWindowTest, PanelsSmokeTest) {
   EXPECT_EQ(event_tree->topLevelItemCount(), 3);
 }
 
+/**
+ * ID: TC-MAIN-WIN-008
+ * Objective: Verify closing `MainWindow` without an active run emits no
+ *   signal, while clicking `"exit_run"` with a loaded run emits
+ *   `ExitRunRequested` only when the confirmation dialog is accepted.
+ *
+ * Steps:
+ *   1. Call `window_.close()` while no run is loaded.
+ *   2. Call `window_.SetRunLoaded(true)`, schedule clicking the dialog button
+ *      with `QMessageBox::AcceptRole`, and click `"exit_run"`.
+ *   3. Schedule clicking `QMessageBox::RejectRole` and click `"exit_run"`
+ *      again.
+ *
+ * Expected Value:
+ *   - `window_.close()` returns `true` with `exit_spy.count() == 0`.
+ *   - Accepting the prompt emits `ExitRunRequested` once
+ *     (`exit_spy.count() == 1`); rejecting it leaves the count at `1`.
+ */
 TEST_F(MainWindowTest, ExitRun) {
   auto* exit_btn = Button("exit_run");
   ASSERT_NE(exit_btn, nullptr);

@@ -1,3 +1,12 @@
+/**
+ * File: MainControllerUnit.cpp
+ * Test Suite: `MainControllerTest`
+ * Target: `stfuzz::controller::MainController`
+ * Description: Unit tests verifying `MainController` initialization of
+ *   `vendor_id` and default role link states, and safe handling of device
+ *   operations called before binding a `DevicesWindow`.
+ */
+
 // clang-format off
 #include <QtCore/qcoreapplication.h>
 #include <QtWidgets/qapplication.h>
@@ -90,6 +99,21 @@ class MainControllerTest : public ::testing::Test {
   std::unique_ptr<MainController> controller_;
 };
 
+/**
+ * ID: TC-MAIN-CTRL-001
+ * Objective: Verify constructing `MainController` loads `vendor_id` from
+ *   config and sets the initial link state for each device role.
+ *
+ * Steps:
+ *   1. Inspect `vendor_id_` and `infos_` for `kInjector`, `kDut`, and
+ *      `kSniffer` after creating `MainController` in `SetUp()` with
+ *      `vendor_id` set to `"0x0483"`.
+ *
+ * Expected Value:
+ *   - `vendor_id_` equals `"0x0483"`.
+ *   - `kInjector` and `kDut` start as `LinkState::kNotSelected`, and
+ *     `kSniffer` starts as `LinkState::kNotUsed`.
+ */
 TEST_F(MainControllerTest, ConstructorLoadsVendorIdAndInitializesRoles) {
   EXPECT_EQ(controller_->vendor_id_, "0x0483");
   EXPECT_EQ(controller_->infos_[DeviceRole::kInjector].link,
@@ -100,6 +124,20 @@ TEST_F(MainControllerTest, ConstructorLoadsVendorIdAndInitializesRoles) {
             dev::LinkState::kNotUsed);
 }
 
+/**
+ * ID: TC-MAIN-CTRL-002
+ * Objective: Verify device operations do not crash when called before a
+ *   `DevicesWindow` is bound.
+ *
+ * Steps:
+ *   1. Confirm `window_` is `nullptr`.
+ *   2. Call `RefreshPorts()`,
+ *      `Connect(DeviceRole::kInjector, "COM1", 115200, "BLE")`, `Poll()`, and
+ *      `Remove(DeviceRole::kInjector)`.
+ *
+ * Expected Value:
+ *   - All four calls complete with no fatal failure or crash.
+ */
 TEST_F(MainControllerTest, OperationsBeforeBindingDevicesWindowDoNotCrash) {
   ASSERT_EQ(controller_->window_, nullptr);
 

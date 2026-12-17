@@ -1,3 +1,13 @@
+/**
+ * File: PacketsConfigWindowUnit.cpp
+ * Test Suite: `PacketsConfigWindowTest`
+ * Target: `stfuzz::gui::packets_config_window::PacketsConfigWindow`
+ * Description: Unit tests verifying `PacketsConfigWindow` initialization,
+ *   live packet counting, `TX_start` packet syntax validation and error
+ *   highlighting, recovery behavior, multi-error handling, and user action
+ *   signal emissions.
+ */
+
 #include <QtCore/qlist.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qvariant.h>
@@ -49,7 +59,23 @@ class PacketsConfigWindowTest : public ::testing::Test {
   PacketsConfigWindow window_;
 };
 
-/*Happy results*/
+/**
+ * ID: TC-PKT-WIN-001
+ * Objective: Verify a newly constructed `PacketsConfigWindow` initializes the
+ *   generation mode radio buttons, empty editor, zero-packet count, hidden
+ *   error label, and default button states.
+ *
+ * Steps:
+ *   1. Inspect `PacketsEdit()`, `CountLabel()`, `ErrorLabel()`, `"Cancel"`,
+ *      `"Done"`, and the `QRadioButton` controls on a default
+ *      `PacketsConfigWindow`.
+ *
+ * Expected Value:
+ *   - All controls exist; `radios.at(0)` is disabled, `radios.at(1)` is
+ *     checked, `PacketsEdit()` is empty, `CountLabel()` reads `"0 packets"`,
+ *     `ErrorLabel()` is hidden, `"Cancel"` is enabled, and `"Done"` is
+ *     disabled.
+ */
 TEST_F(PacketsConfigWindowTest, Initialization) {
   auto* edit = PacketsEdit();
   auto* count_label = CountLabel();
@@ -74,6 +100,21 @@ TEST_F(PacketsConfigWindowTest, Initialization) {
   EXPECT_FALSE(done_btn->isEnabled());
 }
 
+/**
+ * ID: TC-PKT-WIN-002
+ * Objective: Verify entering valid packet definitions updates the packet count
+ *   pluralization (ignoring blank lines) and enables the `"Done"` button.
+ *
+ * Steps:
+ *   1. Set `PacketsEdit()` text to a single valid packet (`kValidPacket1`).
+ *   2. Set `PacketsEdit()` text to two valid packets (`kValidPacket1` and
+ *      `kValidPacket2`) separated by blank/whitespace lines.
+ *
+ * Expected Value:
+ *   - `CountLabel()` displays `"1 packet"` then `"2 packets"`, `ErrorLabel()`
+ *     remains hidden, `invalid` is `false`, and `"Done"` is enabled in both
+ *     cases.
+ */
 TEST_F(PacketsConfigWindowTest, ValidPacketsUpdateCountAndEnableDone) {
   auto* edit = PacketsEdit();
   auto* count_label = CountLabel();
@@ -84,14 +125,12 @@ TEST_F(PacketsConfigWindowTest, ValidPacketsUpdateCountAndEnableDone) {
   ASSERT_NE(error_label, nullptr);
   ASSERT_NE(done_btn, nullptr);
 
-  /*Single valid packet*/
   edit->setPlainText(QString::fromUtf8(kValidPacket1));
   EXPECT_EQ(count_label->text(), QString::fromUtf8("1 packet"));
   EXPECT_TRUE(error_label->isHidden());
   EXPECT_FALSE(edit->property("invalid").toBool());
   EXPECT_TRUE(done_btn->isEnabled());
 
-  /*Two valid packets with blank lines in between*/
   const QString two_packets = QString::fromUtf8(kValidPacket1) +
                               QString::fromUtf8("\n\n   \n") +
                               QString::fromUtf8(kValidPacket2);
@@ -101,6 +140,18 @@ TEST_F(PacketsConfigWindowTest, ValidPacketsUpdateCountAndEnableDone) {
   EXPECT_TRUE(done_btn->isEnabled());
 }
 
+/**
+ * ID: TC-PKT-WIN-003
+ * Objective: Verify `SetPacketsText()` populates the editor and clicking
+ *   `"Done"` emits `DoneRequested` with the valid packets text.
+ *
+ * Steps:
+ *   1. Call `window_.SetPacketsText(kValidPacket1)` and click `"Done"`.
+ *
+ * Expected Value:
+ *   - Editor reflects the input with `"1 packet"`, `"Done"` is enabled, and
+ *     `DoneRequested` is emitted once carrying the exact input string.
+ */
 TEST_F(PacketsConfigWindowTest, DoneEmitsPacketsTextWhenValid) {
   QSignalSpy spy(&window_, &PacketsConfigWindow::DoneRequested);
   auto* edit = PacketsEdit();
@@ -122,6 +173,18 @@ TEST_F(PacketsConfigWindowTest, DoneEmitsPacketsTextWhenValid) {
   EXPECT_EQ(spy.takeFirst().at(0).toString(), input);
 }
 
+/**
+ * ID: TC-PKT-WIN-004
+ * Objective: Verify clicking `"Cancel"` and emitting `CloseRequested` emit
+ *   `CancelRequested` and `OpenMainWindowRequested` respectively.
+ *
+ * Steps:
+ *   1. Click the `"Cancel"` button, then emit `window_.CloseRequested()`.
+ *
+ * Expected Value:
+ *   - `CancelRequested` and `OpenMainWindowRequested` are each emitted once
+ *     (`count() == 1`).
+ */
 TEST_F(PacketsConfigWindowTest, CancelAndCloseEmitExpectedSignals) {
   QSignalSpy cancel_spy(&window_, &PacketsConfigWindow::CancelRequested);
   QSignalSpy close_spy(&window_, &PacketsConfigWindow::OpenMainWindowRequested);
@@ -134,8 +197,20 @@ TEST_F(PacketsConfigWindowTest, CancelAndCloseEmitExpectedSignals) {
   emit window_.CloseRequested();
   EXPECT_EQ(close_spy.count(), 1);
 }
-/*Error paths Results*/
 
+/**
+ * ID: TC-PKT-WIN-005
+ * Objective: Verify whitespace-only editor content keeps `"Done"` disabled
+ *   with zero packets and does not trigger an error banner.
+ *
+ * Steps:
+ *   1. Show `PacketsConfigWindow` and set `PacketsEdit()` text to
+ *      `"   \n\t\n  "`.
+ *
+ * Expected Value:
+ *   - `CountLabel()` reads `"0 packets"`, `ErrorLabel()` is not visible,
+ *     `invalid` is `false`, and `"Done"` remains disabled.
+ */
 TEST_F(PacketsConfigWindowTest, WhitespaceOnlyKeepsDoneDisabledWithoutError) {
   window_.show();
   auto* edit = PacketsEdit();
@@ -155,6 +230,25 @@ TEST_F(PacketsConfigWindowTest, WhitespaceOnlyKeepsDoneDisabledWithoutError) {
   EXPECT_FALSE(done_btn->isEnabled());
 }
 
+/**
+ * ID: TC-PKT-WIN-006
+ * Objective: Verify malformed `TX_start` packet syntax displays specific
+ *   validation error messages, marks the editor invalid, disables `"Done"`,
+ *   and blocks `DoneRequested`.
+ *
+ * Steps:
+ *   1. Show `PacketsConfigWindow` and feed 9 invalid packet inputs covering a
+ *      wrong command prefix (`"TxStart"`), missing bytes after `TX_start`,
+ *      missing header byte, empty byte from spaces after a comma, missing `0x`
+ *      prefix, non-hex byte, non-two-digit hex byte, more than 4 trailing
+ *      settings, and a non-whole-number setting (`"#10"`).
+ *   2. Click `"Done"` after each invalid input.
+ *
+ * Expected Value:
+ *   - Every case shows `ErrorLabel()` with its exact diagnostic message, sets
+ *     `invalid == true`, disables `"Done"`, and emits zero `DoneRequested`
+ *     signals.
+ */
 TEST_F(PacketsConfigWindowTest, PacketFormatErrorsBlockDoneAndShowMessage) {
   window_.show();
   QSignalSpy spy(&window_, &PacketsConfigWindow::DoneRequested);
@@ -203,6 +297,22 @@ TEST_F(PacketsConfigWindowTest, PacketFormatErrorsBlockDoneAndShowMessage) {
   }
 }
 
+/**
+ * ID: TC-PKT-WIN-007
+ * Objective: Verify an invalid line highlights the offending packet in the
+ *   editor and fixing the input clears both the highlight and error banner.
+ *
+ * Steps:
+ *   1. Show `PacketsConfigWindow` and enter `kValidPacket1` followed by an
+ *      invalid second packet (`"TX_start 0x0C"`).
+ *   2. Replace the editor text with `kValidPacket1` alone.
+ *
+ * Expected Value:
+ *   - With the invalid second packet, `ErrorLabel()` starts with
+ *     `"Packet 2 "`, `extraSelections().size()` is `1`, and `"Done"` is
+ *     disabled; once fixed, `ErrorLabel()` hides, `extraSelections()` is
+ *     empty, `invalid` is `false`, and `"Done"` is enabled.
+ */
 TEST_F(PacketsConfigWindowTest, ErrorHighlightAndRecovery) {
   window_.show();
   auto* edit = PacketsEdit();
@@ -212,7 +322,6 @@ TEST_F(PacketsConfigWindowTest, ErrorHighlightAndRecovery) {
   ASSERT_NE(error_label, nullptr);
   ASSERT_NE(done_btn, nullptr);
 
-  // Second packet has an error
   const QString mixed =
       QString::fromUtf8(kValidPacket1) + QString::fromUtf8("\nTX_start 0x0C");
   edit->setPlainText(mixed);
@@ -222,7 +331,6 @@ TEST_F(PacketsConfigWindowTest, ErrorHighlightAndRecovery) {
   EXPECT_EQ(edit->extraSelections().size(), 1);
   EXPECT_FALSE(done_btn->isEnabled());
 
-  // Fixing the text clears the error
   edit->setPlainText(QString::fromUtf8(kValidPacket1));
   EXPECT_FALSE(error_label->isVisible());
   EXPECT_TRUE(edit->extraSelections().isEmpty());
@@ -230,8 +338,21 @@ TEST_F(PacketsConfigWindowTest, ErrorHighlightAndRecovery) {
   EXPECT_TRUE(done_btn->isEnabled());
 }
 
-/*Edge paths Results*/
-
+/**
+ * ID: TC-PKT-WIN-008
+ * Objective: Verify command prefix validation is case-sensitive and rejects a
+ *   lowercase `"tx_start"` prefix while still counting the line as a packet.
+ *
+ * Steps:
+ *   1. Show `PacketsConfigWindow` and set `PacketsEdit()` text to
+ *      `"tx_start 0X0c,0x01,0xff 5 10 0 -70"`.
+ *
+ * Expected Value:
+ *   - `CountLabel()` displays `"1 packet"`.
+ *   - `ErrorLabel()` is visible with `"Packet 1 must start with TX_start."`,
+ *     `invalid` is `true`, `extraSelections().size()` is `1`, and `"Done"`
+ *     is disabled.
+ */
 TEST_F(PacketsConfigWindowTest, RejectsLowercaseTxStartPrefix) {
   window_.show();
   auto* edit = PacketsEdit();
@@ -254,6 +375,23 @@ TEST_F(PacketsConfigWindowTest, RejectsLowercaseTxStartPrefix) {
   EXPECT_FALSE(done_btn->isEnabled());
 }
 
+/**
+ * ID: TC-PKT-WIN-009
+ * Objective: Verify when multiple packets contain syntax errors, all packets
+ *   are counted while only the first invalid packet is reported and
+ *   highlighted.
+ *
+ * Steps:
+ *   1. Show `PacketsConfigWindow` and enter `kValidPacket2`, an invalid second
+ *      packet (`"TX_start 0x0C"`), and an invalid third packet
+ *      (`"RX_start 0x0C,0x01"`).
+ *
+ * Expected Value:
+ *   - `CountLabel()` displays `"3 packets"`.
+ *   - `ErrorLabel()` is visible with
+ *     `"Packet 2 needs the length and at least one header byte."`,
+ *     `extraSelections().size()` is `1`, and `"Done"` is disabled.
+ */
 TEST_F(PacketsConfigWindowTest,
        MultipleErrorsCountAllPacketsAndHighlightFirstErrorOnly) {
   window_.show();

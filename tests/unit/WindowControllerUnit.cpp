@@ -1,4 +1,13 @@
-// testing for window controller
+/**
+ * File: WindowControllerUnit.cpp
+ * Test Suite: `WindowControllerTest`
+ * Target: `stfuzz::gui::window_controller::WindowController`
+ * Description: Unit tests verifying `WindowController` initialization,
+ *   child dialog lifecycle and switching, forward and backward wizard
+ *   navigation, preview edit routing, run exit state resets, and null-pointer
+ *   error handling.
+ */
+
 #include <gtest/gtest.h>
 
 #include <QApplication>
@@ -36,13 +45,39 @@ class WindowControllerTest : public ::testing::Test {
   MainWindow main_window_;
   WindowController controller_{&main_window_};
 };
-/*happy results*/
 
+/**
+ * ID: TC-WIN-CTRL-001
+ * Objective: Verify a newly constructed `WindowController` has no active child
+ *   window (`nullptr`) and retains the injected `MainWindow` pointer.
+ *
+ * Steps:
+ *   1. Query `current_window()` and `main_window()` on a default-initialized
+ *      `WindowController`.
+ *
+ * Expected Value:
+ *   - `current_window()` returns `nullptr` and `main_window()` returns
+ *     `&main_window_`.
+ */
 TEST_F(WindowControllerTest, Initialization) {
   EXPECT_EQ(controller_.current_window(), nullptr);
   EXPECT_EQ(controller_.main_window(), &main_window_);
 }
 
+/**
+ * ID: TC-WIN-CTRL-002
+ * Objective: Verify `ShowWindow()` displays a child dialog as the active
+ *   window and closing the dialog resets `current_window()` to `nullptr`.
+ *
+ * Steps:
+ *   1. Create a `QDialog` and pass it to `ShowWindow()`.
+ *   2. Call `close()` on the dialog window.
+ *
+ * Expected Value:
+ *   - `ShowWindow()` returns `ErrorCode::kOk`, makes the dialog visible, and
+ *     sets `current_window()` to it; after `close()`, the dialog is hidden and
+ *     `current_window()` becomes `nullptr`.
+ */
 TEST_F(WindowControllerTest, OpenWindowAndCloseWindow) {
   auto* dialog_window = new QDialog();
 
@@ -56,6 +91,20 @@ TEST_F(WindowControllerTest, OpenWindowAndCloseWindow) {
   EXPECT_FALSE(dialog_window->isVisible());
   EXPECT_EQ(controller_.current_window(), nullptr);
 }
+
+/**
+ * ID: TC-WIN-CTRL-003
+ * Objective: Verify `OpenMainWindow()` dismisses the active child dialog,
+ *   shows `MainWindow`, and clears `current_window()`.
+ *
+ * Steps:
+ *   1. Display a child `QDialog` via `ShowWindow()`.
+ *   2. Call `OpenMainWindow()`.
+ *
+ * Expected Value:
+ *   - `OpenMainWindow()` returns `ErrorCode::kOk`, `main_window_` becomes
+ *     visible, and `current_window()` resets to `nullptr`.
+ */
 TEST_F(WindowControllerTest, OpenMainWindow) {
   auto* dialog_window = new QDialog();
 
@@ -71,6 +120,25 @@ TEST_F(WindowControllerTest, OpenMainWindow) {
   EXPECT_EQ(controller_.current_window(), nullptr);
 }
 
+/**
+ * ID: TC-WIN-CTRL-004
+ * Objective: Verify the end-to-end new-run wizard transitions across
+ *   `StartWindow`, `RunNameAndPathWindow`, `DevicesWindow`,
+ *   `PacketsConfigWindow`, and `PreviewRunWindow`, updating `MainWindow`
+ *   status labels along the way.
+ *
+ * Steps:
+ *   1. Open `StartWindow` and emit `NewRunRequested()`.
+ *   2. Emit `ContinueRequested("TestRun", "C:/Runs")` on
+ *      `RunNameAndPathWindow`, then `ContinueRequested()` on `DevicesWindow`.
+ *   3. Emit `DoneRequested(...)` on `PacketsConfigWindow`, then
+ *      `ContinueWithoutStartingRequested()` on `PreviewRunWindow`.
+ *
+ * Expected Value:
+ *   - Each step transitions to the next wizard window, updates `state_badge`
+ *     and `status_message`, and returns to `MainWindow` with
+ *     `current_window() == nullptr`.
+ */
 TEST_F(WindowControllerTest, NewRunCompleteFlow) {
   auto* status_msg =
       main_window_.findChild<QLabel*>(QString::fromUtf8("status_message"));
@@ -127,6 +195,24 @@ TEST_F(WindowControllerTest, NewRunCompleteFlow) {
   EXPECT_TRUE(main_window_.isVisible());
 }
 
+/**
+ * ID: TC-WIN-CTRL-005
+ * Objective: Verify backward navigation (`PreviousRequested()`,
+ *   `OpenMainWindowRequested()`, and `CancelRequested()`) restores prior
+ *   windows and keeps run-name fields disabled once created.
+ *
+ * Steps:
+ *   1. Advance from `StartWindow` through `RunNameAndPathWindow` to
+ *      `DevicesWindow`, then emit `PreviousRequested()`.
+ *   2. Emit `OpenMainWindowRequested()` from `RunNameAndPathWindow`, re-open
+ *      `DevicesWindow` from `MainWindow`, advance to `PacketsConfigWindow`,
+ *      and emit `CancelRequested()`.
+ *
+ * Expected Value:
+ *   - `PreviousRequested()` returns to `RunNameAndPathWindow` with all
+ *     `QLineEdit` inputs disabled; `OpenMainWindowRequested()` shows
+ *     `MainWindow`; `CancelRequested()` returns to `DevicesWindow`.
+ */
 TEST_F(WindowControllerTest, BackWardNavigation) {
   ASSERT_EQ(controller_.OpenStartWindow(), ErrorCode::kOk);
   auto* start_window = qobject_cast<StartWindow*>(controller_.current_window());
@@ -178,6 +264,23 @@ TEST_F(WindowControllerTest, BackWardNavigation) {
             nullptr);
 }
 
+/**
+ * ID: TC-WIN-CTRL-006
+ * Objective: Verify `PreviewRunWindow::EditRequested` routes to the
+ *   corresponding configuration window for each `Section` and
+ *   `ContinueWithoutStartingRequested()` returns to `MainWindow`.
+ *
+ * Steps:
+ *   1. Open `PreviewRunWindow` and emit `EditRequested` for `Section::kRun`,
+ *      `Section::kDevices`, and `Section::kGeneration` sequentially.
+ *   2. Re-open `PreviewRunWindow` and emit
+ *      `ContinueWithoutStartingRequested()`.
+ *
+ * Expected Value:
+ *   - Routes to `RunNameAndPathWindow`, `DevicesWindow`, and
+ *     `PacketsConfigWindow` respectively, then returns to `MainWindow` with
+ *     `current_window() == nullptr`.
+ */
 TEST_F(WindowControllerTest, PreviewWindowEditSections) {
   ASSERT_EQ(controller_.OpenPreviewWindow(), ErrorCode::kOk);
   auto* preview = qobject_cast<PreviewRunWindow*>(controller_.current_window());
@@ -186,14 +289,12 @@ TEST_F(WindowControllerTest, PreviewWindowEditSections) {
   EXPECT_NE(qobject_cast<RunNameAndPathWindow*>(controller_.current_window()),
             nullptr);
 
-  // Edit -> Devices
   ASSERT_EQ(controller_.OpenPreviewWindow(), ErrorCode::kOk);
   preview = qobject_cast<PreviewRunWindow*>(controller_.current_window());
   emit preview->EditRequested(Section::kDevices);
   EXPECT_NE(qobject_cast<DevicesWindow*>(controller_.current_window()),
             nullptr);
 
-  // Edit -> Generation (Packets)
   ASSERT_EQ(controller_.OpenPreviewWindow(), ErrorCode::kOk);
   preview = qobject_cast<PreviewRunWindow*>(controller_.current_window());
   emit preview->EditRequested(Section::kGeneration);
@@ -207,6 +308,22 @@ TEST_F(WindowControllerTest, PreviewWindowEditSections) {
   EXPECT_TRUE(main_window_.isVisible());
 }
 
+/**
+ * ID: TC-WIN-CTRL-007
+ * Objective: Verify `MainWindow::ExitRunRequested` unloads the active run,
+ *   resets `state_badge` to `"No run"`, and re-enables the `new_run` and
+ *   `open_run` buttons.
+ *
+ * Steps:
+ *   1. Configure a complete run through `RunNameAndPathWindow`,
+ *      `DevicesWindow`, and `PacketsConfigWindow`, verifying `run_loaded()` is
+ *      true and run buttons are disabled.
+ *   2. Emit `main_window_.ExitRunRequested()`.
+ *
+ * Expected Value:
+ *   - `run_loaded()` becomes `false`, `state_badge` displays `"No run"`, and
+ *     both `new_run` and `open_run` buttons become enabled.
+ */
 TEST_F(WindowControllerTest, ExitRunRequestedClearsState) {
   ASSERT_EQ(controller_.OpenRunNameAndPathWindow(), ErrorCode::kOk);
   auto* run_name_window =
@@ -250,7 +367,21 @@ TEST_F(WindowControllerTest, ExitRunRequestedClearsState) {
   EXPECT_TRUE(new_run_btn->isEnabled());
   EXPECT_TRUE(open_run_btn->isEnabled());
 }
-/*Error results*/
+
+/**
+ * ID: TC-WIN-CTRL-008
+ * Objective: Verify all navigation and window-display methods return
+ *   `ErrorCode::kNotInitialized` when `WindowController` is constructed with a
+ *   `nullptr` `MainWindow`.
+ *
+ * Steps:
+ *   1. Construct `WindowController(nullptr)` and invoke `ShowWindow()` and
+ *      all `Open*Window()` methods.
+ *
+ * Expected Value:
+ *   - Every call returns `ErrorCode::kNotInitialized` and `current_window()`
+ *     remains `nullptr`.
+ */
 TEST_F(WindowControllerTest, NullMainWindow) {
   WindowController null_controller(nullptr);
   QDialog dialog;
@@ -267,12 +398,37 @@ TEST_F(WindowControllerTest, NullMainWindow) {
   EXPECT_EQ(null_controller.current_window(), nullptr);
 }
 
+/**
+ * ID: TC-WIN-CTRL-009
+ * Objective: Verify `ShowWindow()` rejects a `nullptr` dialog pointer without
+ *   altering `current_window()`.
+ *
+ * Steps:
+ *   1. Call `ShowWindow(nullptr)` on a valid `WindowController`.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kInvalidArgument` and `current_window()` remains
+ *     `nullptr`.
+ */
 TEST_F(WindowControllerTest, ShowWindowWithNullptr) {
   ErrorCode result = controller_.ShowWindow(nullptr);
   EXPECT_EQ(result, ErrorCode::kInvalidArgument);
   EXPECT_EQ(controller_.current_window(), nullptr);
 }
 
+/**
+ * ID: TC-WIN-CTRL-010
+ * Objective: Verify calling `ShowWindow()` with the already-active dialog is a
+ *   no-op that keeps it visible and active.
+ *
+ * Steps:
+ *   1. Display a `QDialog` via `ShowWindow(dialog)` and call
+ *      `ShowWindow(dialog)` a second time.
+ *
+ * Expected Value:
+ *   - Returns `ErrorCode::kOk`, keeps `current_window() == dialog`, and leaves
+ *     `dialog` visible.
+ */
 TEST_F(WindowControllerTest, ShowWindowSameDialogIsNoOp) {
   auto* dialog = new QDialog();
   ASSERT_EQ(controller_.ShowWindow(dialog), ErrorCode::kOk);
@@ -282,6 +438,19 @@ TEST_F(WindowControllerTest, ShowWindowSameDialogIsNoOp) {
   EXPECT_TRUE(dialog->isVisible());
 }
 
+/**
+ * ID: TC-WIN-CTRL-011
+ * Objective: Verify `ShowWindow()` hides the currently active dialog when
+ *   switching to a new dialog.
+ *
+ * Steps:
+ *   1. Display `first` via `ShowWindow(first)`, then display `second` via
+ *      `ShowWindow(second)`.
+ *
+ * Expected Value:
+ *   - `ShowWindow(second)` returns `ErrorCode::kOk`, `second` becomes visible
+ *     and active, and `first` is hidden.
+ */
 TEST_F(WindowControllerTest, ShowWindowSwitchesFromPreviousToNewDialog) {
   auto* first = new QDialog();
 
@@ -296,6 +465,18 @@ TEST_F(WindowControllerTest, ShowWindowSwitchesFromPreviousToNewDialog) {
   EXPECT_FALSE(first->isVisible());
 }
 
+/**
+ * ID: TC-WIN-CTRL-012
+ * Objective: Verify deleting the active `QDialog` externally resets
+ *   `current_window()` to `nullptr` via Qt destruction tracking.
+ *
+ * Steps:
+ *   1. Display a heap-allocated `QDialog` via `ShowWindow(dialog)` and
+ *      `delete` it.
+ *
+ * Expected Value:
+ *   - `current_window()` automatically resets to `nullptr`.
+ */
 TEST_F(WindowControllerTest, DestroyingDialogResetsCurrentWindow) {
   auto* dialog = new QDialog();
   ASSERT_EQ(controller_.ShowWindow(dialog), ErrorCode::kOk);
@@ -303,6 +484,20 @@ TEST_F(WindowControllerTest, DestroyingDialogResetsCurrentWindow) {
   delete dialog;
   EXPECT_EQ(controller_.current_window(), nullptr);
 }
+
+/**
+ * ID: TC-WIN-CTRL-013
+ * Objective: Verify emitting `PacketsConfigWindow::DoneRequested` with an
+ *   empty string still transitions to `PreviewRunWindow`.
+ *
+ * Steps:
+ *   1. Advance through `RunNameAndPathWindow` and `DevicesWindow` to
+ *      `PacketsConfigWindow`.
+ *   2. Emit `DoneRequested(QString())`.
+ *
+ * Expected Value:
+ *   - `current_window()` transitions to `PreviewRunWindow` (non-null).
+ */
 TEST_F(WindowControllerTest, PacketsDoneWithEmptyTextKeepsPacketsPrompt) {
   ASSERT_EQ(controller_.OpenRunNameAndPathWindow(), ErrorCode::kOk);
   auto* name_win =
@@ -322,6 +517,23 @@ TEST_F(WindowControllerTest, PacketsDoneWithEmptyTextKeepsPacketsPrompt) {
             nullptr);
 }
 
+/**
+ * ID: TC-WIN-CTRL-014
+ * Objective: Verify re-opening and continuing from `DevicesWindow` after
+ *   configuring packets preserves the `"Done"` status on the packets step
+ *   indicator.
+ *
+ * Steps:
+ *   1. Complete run setup through `PacketsConfigWindow::DoneRequested` and
+ *      return to `MainWindow` via
+ *      `PreviewRunWindow::ContinueWithoutStartingRequested()`.
+ *   2. Emit `main_window_.DevicesRequested()` and then
+ *      `devices_win->ContinueRequested()`.
+ *
+ * Expected Value:
+ *   - The fifth step button's `step_status` label on `MainWindow` retains
+ *     `"Done"`.
+ */
 TEST_F(WindowControllerTest, ReContinuingDevicesKeepsPacketsStepDone) {
   ASSERT_EQ(controller_.OpenRunNameAndPathWindow(), ErrorCode::kOk);
   auto* name_win =
