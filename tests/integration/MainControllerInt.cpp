@@ -1,3 +1,17 @@
+/**
+ * File: MainControllerInt.cpp
+ * Test Suite: `MainControllerIntTest`
+ * Target: `stfuzz::controller::MainController`,
+ *   `stfuzz::core::device_manager::DeviceManager`,
+ *   `stfuzz::core::campaign::CampaignManager`,
+ *   `stfuzz::gui::devices_window::DevicesWindow`,
+ *   `stfuzz::gui::main_window::MainWindow`
+ * Description: Integration tests verifying device discovery/filtering, role
+ *   assignment, port refresh, end-to-end packet transmission, campaign
+ *   lifecycle (`Start`/`Pause`/`Resume`/`Stop`), error handling, and run
+ *   cleanup across `MainController`, backend managers, and Qt windows.
+ */
+
 // clang-format off
 #include <QtCore/qcoreapplication.h>
 #include <QtCore/qlist.h>
@@ -435,6 +449,32 @@ class MainControllerIntTest : public ::testing::Test {
 
 /*happy paths*/
 
+/**
+ * ID: TC-MAIN-CTRL-INT-001
+ * Objective: Verify unsupported devices are grayed out, disconnected devices
+ *   are omitted, and supported devices connect properly through the
+ *   `DevicesWindow` UI to `MainController` and `DeviceManager`.
+ *
+ * Steps:
+ *   1. Open `DevicesWindow` and emit `DevicesWindowOpened(&devices_window)`.
+ *   2. Seed two supported connected ports (`"COM10"`, `"COM11"`), two
+ *      unsupported connected ports (`"COM12"`, `"COM13"`), and one
+ *      disconnected supported port (`"COM14"`), then push connected devices
+ *      to the window.
+ *   3. Check port combo availability and verify `connect_button_` stays
+ *      disabled until both Type and Port are selected.
+ *   4. Select `"BLE"`, `"COM10"`, and baud `"460800"`, then click
+ *      `connect_button_`.
+ *
+ * Expected Value:
+ *   - `"COM14"` is excluded; `"COM10"` and `"COM11"` are enabled; `"COM12"`
+ *     and `"COM13"` are disabled with `"(not supported)"`.
+ *   - `MainController`, `DeviceManager`, the devices table row 0, and
+ *     `connection_log_` all reflect `"COM10"` connected as `"BLE"` at
+ *     `460800`.
+ *   - `connect_button_` becomes disabled while `remove_button_` and
+ *     `check_health_button_` become enabled.
+ */
 TEST_F(MainControllerIntTest,
        UnsupportedDevicesAreGrayedOutWhileSupportedDevicesConnectThroughUi) {
   dev::DevicesWindow devices_window;
@@ -499,6 +539,25 @@ TEST_F(MainControllerIntTest,
   EXPECT_TRUE(devices_window.check_health_button_->isEnabled());
 }
 
+/**
+ * ID: TC-MAIN-CTRL-INT-002
+ * Objective: Verify a port assigned to one role is grayed out for other roles
+ *   until removed, after which it becomes selectable and reassignable.
+ *
+ * Steps:
+ *   1. Open `DevicesWindow`, seed `"COM10"` and `"COM11"`, and push them to
+ *      the window.
+ *   2. Connect Injector (index 0) to `"COM10"` as `"BLE"` via the UI.
+ *   3. Switch to DUT (index 1) and inspect `"COM10"` and `"COM11"`.
+ *   4. Switch back to Injector, click Remove, re-seed `"COM10"`, switch to
+ *      DUT, select `"ZigBee"` and `"COM10"`, and click Connect.
+ *
+ * Expected Value:
+ *   - While in use by Injector, `"COM10"` is disabled for DUT with
+ *     `"(in use by the Injector)"` while `"COM11"` remains enabled.
+ *   - After removing Injector (`kNotSelected`), `"COM10"` is re-enabled and
+ *     connects successfully to DUT (`"ZigBee"`, `"COM10"`, `"Connected"`).
+ */
 TEST_F(MainControllerIntTest,
        PortInUseByOneRoleIsGrayedOutForOtherRolesUntilRemoved) {
   dev::DevicesWindow devices_window;
@@ -551,6 +610,30 @@ TEST_F(MainControllerIntTest,
   EXPECT_EQ(TableText(devices_window, 1, kLinkColumn), "Connected");
 }
 
+/**
+ * ID: TC-MAIN-CTRL-INT-003
+ * Objective: Verify connecting Sniffer, Injector, and DUT updates system
+ *   status, required counts, hint labels, and `Continue` button state, and
+ *   that removing optional vs. required roles transitions state correctly.
+ *
+ * Steps:
+ *   1. Open `DevicesWindow`, seed `"COM10"` (Injector), `"COM11"` (DUT), and
+ *      `"COM12"` (Sniffer), and push them to the window.
+ *   2. Connect Sniffer (`"COM12"`), verifying type controls are hidden.
+ *   3. Connect Injector (`"COM10"`, `"BLE"`), verifying type controls are
+ *      shown.
+ *   4. Connect DUT (`"COM11"`, `"BLE"`).
+ *   5. Remove Sniffer, then remove DUT via `remove_button_`.
+ *
+ * Expected Value:
+ *   - System stays `Offline` with `Continue` disabled at `0 / 2` (with Sniffer
+ *     only) and `1 / 2` (with Injector, hint `"Connect the DUT to continue."`).
+ *   - Connecting DUT transitions status to `Online` (`2 / 2`), clears the
+ *     hint, and enables `Continue`.
+ *   - Removing Sniffer resets it to `"Not used"` while staying `Online`;
+ *     removing DUT drops status back to `Offline` (`1 / 2`) and disables
+ *     `Continue`.
+ */
 TEST_F(MainControllerIntTest,
        MultiDeviceFullSetupBringsSystemOnlineAndEnablesContinue) {
   dev::DevicesWindow devices_window;
@@ -634,6 +717,23 @@ TEST_F(MainControllerIntTest,
   EXPECT_FALSE(devices_window.continue_button_->isEnabled());
 }
 
+/**
+ * ID: TC-MAIN-CTRL-INT-004
+ * Objective: Verify `MainController::RefreshPorts()` unassigns previously
+ *   connected devices and updates `DevicesWindow` when those ports are no
+ *   longer present.
+ *
+ * Steps:
+ *   1. Open `DevicesWindow`, seed `"COM03"` and `"COM04"`, and connect them
+ *      as Injector and DUT; confirm status is `"System status: Online"`.
+ *   2. Call `controller_->RefreshPorts()`.
+ *
+ * Expected Value:
+ *   - `devices_.GetDevice()` returns `ErrorCode::kRoleNotAssigned` for both
+ *     Injector and DUT.
+ *   - Injector reverts to `kNotSelected` (`"Not selected"` in table) and
+ *     status label updates to `"System status: Offline"`.
+ */
 TEST_F(MainControllerIntTest,
        RefreshPortsUpdatesUiWhenConnectedDeviceIsUnplugged) {
   dev::DevicesWindow devices_window;
@@ -662,6 +762,27 @@ TEST_F(MainControllerIntTest,
 /* ==================== 2. Campaign & MainWindow Lifecycle ====================
  */
 
+/**
+ * ID: TC-MAIN-CTRL-INT-005
+ * Objective: Verify end-to-end packet sending trims whitespace/empty lines,
+ *   writes all frames through the Injector to the backing temp file, and
+ *   updates `MainWindow` on completion.
+ *
+ * Steps:
+ *   1. Open a temp file, seed `"COM1"` with it (retaining `file_view`), and
+ *      connect the Injector.
+ *   2. Emit `PacketsTextChanged("  CMD_PING  \n\n  CMD_FUZZ  \n")` and
+ *      `main_window_->StartRequested()`.
+ *   3. Wait for `CampaignState::kFinished`, invoke `controller_->Poll()`, and
+ *      rewind/read `file_view`.
+ *
+ * Expected Value:
+ *   - Campaign stats show `total == 2`, `sent == 2`, `failed == 0`.
+ *   - Controller and polling timer are inactive, `MainWindow` shows
+ *     `"Finished"` and `"Sent 2 / 2, failed 0"`, `Start` is enabled, and
+ *     `Stop` is disabled.
+ *   - Temp file contains `"CMD_PINGCMD_FUZZ"`.
+ */
 TEST_F(MainControllerIntTest, SendFramesEndToEndThroughInjectorToTempFile) {
   void* temp_file = OpenTempFile();
   ASSERT_NE(temp_file, nullptr);
@@ -699,6 +820,31 @@ TEST_F(MainControllerIntTest, SendFramesEndToEndThroughInjectorToTempFile) {
   EXPECT_EQ(ReadSome(file_view, 256), "CMD_PINGCMD_FUZZ");
 }
 
+/**
+ * ID: TC-MAIN-CTRL-INT-006
+ * Objective: Verify the full campaign lifecycle (`Start` -> `Pause` ->
+ *   `Resume` -> `Stop`) driven via `MainWindow` signals updates campaign,
+ *   controller, timer, and UI button states consistently.
+ *
+ * Steps:
+ *   1. Seed `"COM1"` with `write_pipe_`, connect Injector, and load
+ *      `MakeLargePacketBatch()`.
+ *   2. Emit `StartRequested()` and wait for the first packet to be sent.
+ *   3. Emit `PauseRequested()` and read data from `read_pipe_`.
+ *   4. Emit `ResumeRequested()`.
+ *   5. Emit `StopRequested()` inside `StopWithPipeDrain()`, then remove the
+ *      Injector.
+ *
+ * Expected Value:
+ *   - After `Start`: state is `kRunning`, controller and timer are active,
+ *     and UI shows `"Running"`.
+ *   - After `Pause`: state is `kPaused`, controller remains active, UI shows
+ *     `"Paused"` (`Resume` enabled, `Pause` disabled if present), and pipe
+ *     contains transmitted bytes.
+ *   - After `Resume`: state is `kRunning` and UI shows `"Running"`.
+ *   - After `Stop`: state is `kStopped`, controller and timer are inactive,
+ *     and UI shows `"Stopped"`.
+ */
 TEST_F(MainControllerIntTest, FullCampaignLifecycleStartPauseResumeStop) {
   SeedReadyPort("COM1", write_pipe_);
   controller_->Connect(DeviceRole::kInjector, "COM1", 115200, "BLE");
@@ -745,6 +891,25 @@ TEST_F(MainControllerIntTest, FullCampaignLifecycleStartPauseResumeStop) {
   controller_->Remove(DeviceRole::kInjector);
 }
 
+/**
+ * ID: TC-MAIN-CTRL-INT-007
+ * Objective: Verify removing the Injector from `DevicesWindow` while a
+ *   campaign is active stops the campaign, halts the timer, and resets the
+ *   Injector role across `MainController`, `DeviceManager`, and the UI.
+ *
+ * Steps:
+ *   1. Open `DevicesWindow`, seed `"COM1"` with `write_pipe_`, push connected
+ *      devices, connect Injector via `ConnectRequested`, load
+ *      `MakeLargePacketBatch()`, and start the campaign.
+ *   2. Select Injector (index 0) and click `remove_button_` inside
+ *      `StopWithPipeDrain()`.
+ *
+ * Expected Value:
+ *   - Controller and polling timer are inactive.
+ *   - Injector link state is `kNotSelected`, port is empty, table shows
+ *     `"Not selected"`, and `devices_.GetDevice(kInjector)` returns
+ *     `ErrorCode::kRoleNotAssigned`.
+ */
 TEST_F(MainControllerIntTest, RemoveStopsActiveCampaignAndResetsDevice) {
   dev::DevicesWindow devices_window;
   emit window_controller_->DevicesWindowOpened(&devices_window);
@@ -776,6 +941,21 @@ TEST_F(MainControllerIntTest, RemoveStopsActiveCampaignAndResetsDevice) {
 
 /* Error Paths */
 
+/**
+ * ID: TC-MAIN-CTRL-INT-008
+ * Objective: Verify failed connection attempts (unknown port and OS `OpenPort`
+ *   failure) log `"Connect failed"` and keep the role disconnected.
+ *
+ * Steps:
+ *   1. Open `DevicesWindow` and emit `ConnectRequested` for nonexistent port
+ *      `"COM404"`.
+ *   2. Clear `connection_log_`, seed `"COM999"` without an open handle, and
+ *      emit `ConnectRequested` for `"COM999"`.
+ *
+ * Expected Value:
+ *   - For both cases, Injector link remains `kNotSelected`, port stays empty,
+ *     and `connection_log_` contains `"Connect failed"`.
+ */
 TEST_F(MainControllerIntTest,
        ConnectFailureLogsErrorAndKeepsDeviceDisconnected) {
   dev::DevicesWindow devices_window;
@@ -802,6 +982,22 @@ TEST_F(MainControllerIntTest,
       QStringLiteral("Connect failed")));
 }
 
+/**
+ * ID: TC-MAIN-CTRL-INT-009
+ * Objective: Verify `StartCampaign()` refuses to start when the Injector is
+ *   not connected or when the packet configuration contains only whitespace.
+ *
+ * Steps:
+ *   1. Set valid packets text (`"FRAME_1\nFRAME_2"`) without an Injector and
+ *      call `StartCampaign()`.
+ *   2. Seed `"COM1"` with `write_pipe_`, connect Injector, set packets text
+ *      to `"   \n  \n "`, and call `StartCampaign()`.
+ *
+ * Expected Value:
+ *   - Controller and polling timer remain inactive in both cases.
+ *   - When the Injector is missing, `MainWindow` displays `"Not started"` and
+ *     `"Connect the Injector and configure the packets."`.
+ */
 TEST_F(MainControllerIntTest,
        StartCampaignRejectsMissingInjectorOrEmptyFrames) {
   controller_->SetPacketsText("FRAME_1\nFRAME_2");
@@ -822,6 +1018,21 @@ TEST_F(MainControllerIntTest,
   EXPECT_FALSE(controller_->timer_.isActive());
 }
 
+/**
+ * ID: TC-MAIN-CTRL-INT-010
+ * Objective: Verify a write failure during campaign execution transitions the
+ *   campaign to `kFailed`, stops the polling timer, and updates `MainWindow`.
+ *
+ * Steps:
+ *   1. Seed `"COM1"` with `BadHandle()`, connect Injector, set packets text
+ *      to `"FRAME_1\nFRAME_2"`, and call `StartCampaign()`.
+ *   2. Wait for `CampaignState::kFailed` and invoke `controller_->Poll()`.
+ *
+ * Expected Value:
+ *   - Campaign stats show `failed == 1`.
+ *   - Controller and timer are inactive, and `MainWindow` shows `"Failed"`
+ *     and `"Sent 0 / 2, failed 1"`.
+ */
 TEST_F(MainControllerIntTest,
        WriteFailureTransitionsCampaignToFailedAndStopsTimer) {
   void* bad = BadHandle();
@@ -842,6 +1053,20 @@ TEST_F(MainControllerIntTest,
                                      QStringLiteral("Sent 0 / 2, failed 1")));
 }
 
+/**
+ * ID: TC-MAIN-CTRL-INT-011
+ * Objective: Verify `RefreshPorts()` handles an invalid `vendor_id_` without
+ *   crashing and leaves unsupported ports disabled.
+ *
+ * Steps:
+ *   1. Seed unsupported `"COM10"`, assign `controller_->vendor_id_ =
+ *      "INVALID_HEX"`, attach `devices_window`, and invoke
+ *      `controller_->RefreshPorts()`.
+ *
+ * Expected Value:
+ *   - Completes with no fatal failure; Injector remains `kNotSelected` and
+ *     `"COM10"` is disabled in `port_combo_`.
+ */
 TEST_F(MainControllerIntTest, RefreshPortsHandlesInvalidVendorIdGracefully) {
   SeedDeviceOnly("COM10", "Unknown Board", /*supported=*/false);
   controller_->vendor_id_ = "INVALID_HEX";
@@ -856,6 +1081,21 @@ TEST_F(MainControllerIntTest, RefreshPortsHandlesInvalidVendorIdGracefully) {
 
 /* Edge Cases */
 
+/**
+ * ID: TC-MAIN-CTRL-INT-012
+ * Objective: Verify invoking `StartCampaign()` while a campaign is already
+ *   active is ignored without overwriting the running packet batch.
+ *
+ * Steps:
+ *   1. Seed `"COM1"` with `write_pipe_`, connect Injector, load
+ *      `MakeLargePacketBatch()` (5000 packets), and call `StartCampaign()`.
+ *   2. Replace packets text with `"SINGLE_FRAME"` and call `StartCampaign()`
+ *      again.
+ *   3. Remove Injector inside `StopWithPipeDrain()`.
+ *
+ * Expected Value:
+ *   - Active campaign `Stats().total` remains `5000U`.
+ */
 TEST_F(MainControllerIntTest, StartCampaignWhileAlreadyActiveIsIgnored) {
   SeedReadyPort("COM1", write_pipe_);
   controller_->Connect(DeviceRole::kInjector, "COM1", 115200, "BLE");
@@ -870,6 +1110,25 @@ TEST_F(MainControllerIntTest, StartCampaignWhileAlreadyActiveIsIgnored) {
   StopWithPipeDrain([this] { controller_->Remove(DeviceRole::kInjector); });
 }
 
+/**
+ * ID: TC-MAIN-CTRL-INT-013
+ * Objective: Verify `MainWindow::ExitRunRequested` stops the active campaign,
+ *   clears configured packets, resets all device roles, and disables
+ *   `Continue` and `Start`.
+ *
+ * Steps:
+ *   1. Open `DevicesWindow`, seed `"COM1"` (`write_pipe_`) and `"COM2"` (temp
+ *      file), and connect them as Injector and DUT.
+ *   2. Load `MakeLargePacketBatch()` and start the campaign.
+ *   3. Emit `main_window_->ExitRunRequested()` inside `StopWithPipeDrain()`.
+ *
+ * Expected Value:
+ *   - Controller and timer are inactive, and `packets_text_` is empty.
+ *   - Injector and DUT revert to `kNotSelected`; Sniffer reverts to
+ *     `kNotUsed`.
+ *   - `DevicesWindow` shows `"System status: Offline"` with `Continue`
+ *     disabled, and `MainWindow`'s `Start` button is disabled.
+ */
 TEST_F(MainControllerIntTest, ExitRunCleansUpAllDevicesAndClearsPackets) {
   dev::DevicesWindow devices_window;
   emit window_controller_->DevicesWindowOpened(&devices_window);

@@ -1,3 +1,13 @@
+/**
+ * File: AdaptorDeviceManagerInt.cpp
+ * Test Suite: `AdaptorDeviceManagerIntTest`
+ * Target: `stfuzz::core::adaptor::injector::InjectorController`,
+ *   `stfuzz::core::device_manager::DeviceManager` (`ISerialLink`)
+ * Description: Integration tests verifying end-to-end frame serialization,
+ *   deserialization, OS pipe I/O, handler forwarding, and read/write error
+ *   propagation between `InjectorController` and `DeviceManager`.
+ */
+
 // clang-format off
 // Matches DeviceManagerUnit.cpp convention to seed private DeviceManager state
 // and call GetLink without altering production headers.
@@ -217,6 +227,25 @@ class AdaptorDeviceManagerIntTest : public ::testing::Test {
   void* write_pipe_ = nullptr;
 };
 
+/**
+ * ID: TC-ADP-DM-INT-001
+ * Objective: Verify `InjectorController::Send()` serializes a `ConfigMap`
+ *   command using `InjectorConfig` templates and writes the formatted frame
+ *   through `DeviceManager`'s `ISerialLink` pipe.
+ *
+ * Steps:
+ *   1. Seed an injector port (`"COM1"`) backed by `write_pipe_` and obtain
+ *      its `ISerialLink*`.
+ *   2. Set `"tx_fmt"` to `"CH=<ch>;DATA=<payload>"` and read
+ *      `"default_channel"` from `InjectorConfig`.
+ *   3. Call `Send()` with a `ConfigMap` containing `"command"`, `"arg0"`
+ *      (`channel`), and `"arg1"` (`"DEADBEEF"`).
+ *   4. Read the transmitted bytes from `read_pipe_`.
+ *
+ * Expected Value:
+ *   - `Send()` returns `ErrorCode::kOk` and `read_pipe_` receives
+ *     `"CH=15;DATA=DEADBEEF"`.
+ */
 TEST_F(AdaptorDeviceManagerIntTest, SendSerializedFrame) {
   ISerialLink* link = SeedInjectorPortAndGetLink("COM1", write_pipe_);
   ASSERT_NE(link, nullptr);
@@ -245,6 +274,29 @@ TEST_F(AdaptorDeviceManagerIntTest, SendSerializedFrame) {
   EXPECT_EQ(ReadSome(read_pipe_, kBufferSize), "CH=15;DATA=DEADBEEF");
 }
 
+/**
+ * ID: TC-ADP-DM-INT-002
+ * Objective: Verify incoming frames written to the pipe are read via
+ *   `ISerialLink::Receive()`, forwarded to `InjectorController`'s message
+ *   handler, and deserialized correctly with `SerDes`.
+ *
+ * Steps:
+ *   1. Seed an injector port (`"COM1"`) backed by `read_pipe_` and obtain
+ *      its `ISerialLink*`.
+ *   2. Set `"rx_fmt"` to `"ACK:<status>:<seq>"` and register a message
+ *      handler on `InjectorController` to capture incoming messages.
+ *   3. Write `"ACK:OK:42"` to `write_pipe_` and call
+ *      `link->Receive(DeviceRole::kInjector, &raw_rx)`.
+ *   4. Deserialize the captured payload using `SerDes::Deserialize()` with
+ *      `"rx_fmt"`.
+ *
+ * Expected Value:
+ *   - `Receive()` returns `ErrorCode::kOk` with `raw_rx == "ACK:OK:42"`.
+ *   - Handler receives 1 message with `code == ErrorCode::kOk` and a string
+ *     payload matching `raw_rx`.
+ *   - `SerDes::Deserialize()` succeeds with `parsed_status == "OK"` and
+ *     `parsed_seq == "42"`.
+ */
 TEST_F(AdaptorDeviceManagerIntTest, ReceiveDeserializedFrame) {
   ISerialLink* link = SeedInjectorPortAndGetLink("COM1", read_pipe_);
   ASSERT_NE(link, nullptr);
@@ -284,6 +336,19 @@ TEST_F(AdaptorDeviceManagerIntTest, ReceiveDeserializedFrame) {
   EXPECT_EQ(parsed_seq, "42");
 }
 
+/**
+ * ID: TC-ADP-DM-INT-003
+ * Objective: Verify `InjectorController::Send()` propagates OS write errors
+ *   from `ISerialLink` when backed by an invalid handle.
+ *
+ * Steps:
+ *   1. Create an invalid handle via `BadHandle()`, seed `"COM1"` with it,
+ *      and obtain its `ISerialLink*`.
+ *   2. Call `Send()` with a raw string payload (`"TEST_FRAME"`).
+ *
+ * Expected Value:
+ *   - `Send()` returns `ErrorCode::kWriteFailed`.
+ */
 TEST_F(AdaptorDeviceManagerIntTest, SendPropagatesWriteError) {
   void* bad_handle = BadHandle();
   ISerialLink* link = SeedInjectorPortAndGetLink("COM1", bad_handle);
@@ -296,6 +361,22 @@ TEST_F(AdaptorDeviceManagerIntTest, SendPropagatesWriteError) {
   EXPECT_EQ(controller.Send(msg), ErrorCode::kWriteFailed);
 }
 
+/**
+ * ID: TC-ADP-DM-INT-004
+ * Objective: Verify `ISerialLink::Receive()` propagates OS read errors for
+ *   an invalid handle without invoking `InjectorController`'s handler.
+ *
+ * Steps:
+ *   1. Create an invalid handle via `BadHandle()`, seed `"COM1"` with it,
+ *      and obtain its `ISerialLink*`.
+ *   2. Register a message handler on `InjectorController` that appends
+ *      received messages to a vector.
+ *   3. Call `link->Receive(DeviceRole::kInjector, &raw_rx)`.
+ *
+ * Expected Value:
+ *   - `Receive()` returns `ErrorCode::kReadFailed`.
+ *   - No messages are delivered to the registered handler.
+ */
 TEST_F(AdaptorDeviceManagerIntTest, ReceivePropagatesReadError) {
   void* bad_handle = BadHandle();
 
