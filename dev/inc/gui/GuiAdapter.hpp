@@ -7,18 +7,24 @@
 
 #include "core/main_controller/MainController.hpp"
 #include "gui/DevicesWindow.hpp"
+#include "gui/MainWindow.hpp"
+#include "gui/WindowController.hpp"
 
 namespace stfuzz {
 namespace gui {
-namespace controller_adapter {
+namespace gui_adapter {
 
-class MainControllerAdapter : public QObject {
+class GuiAdapter : public QObject {
   Q_OBJECT
 
  public:
-  explicit MainControllerAdapter(controller::MainController& controller,
-                                 QObject* parent = nullptr);
-  ~MainControllerAdapter() override;
+  explicit GuiAdapter(controller::MainController& controller,
+                      QObject* parent = nullptr);
+  ~GuiAdapter() override;
+
+  void AttachMainWindow(main_window::MainWindow* window);
+  void AttachWindowController(window_controller::WindowController* controller);
+  void AttachDevicesWindow(devices_window::DevicesWindow* window);
 
  public slots:
   void RefreshPorts();
@@ -46,6 +52,6 @@ class MainControllerAdapter : public QObject {
   QTimer poll_timer_;
 };
 
-}  // namespace controller_adapter
+}  // namespace gui_adapter
 }  // namespace gui
 }  // namespace stfuzz

@@ -562,7 +562,6 @@ void WindowController::CheckDevices() {
   if (devices_window_ == nullptr) {
     return;
   }
-  // Read this first: the scan below can stop the run.
   const bool run_active = RunIsActive();
   if (!devices_window_->isVisible() &&
       AnyConnected(devices_window_->devices())) {
