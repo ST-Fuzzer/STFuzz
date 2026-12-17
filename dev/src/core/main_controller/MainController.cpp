@@ -1,3 +1,4 @@
+
 #include "core/main_controller/MainController.hpp"
 
 #include <set>
@@ -41,6 +42,17 @@ std::string Trim(const std::string& s) {
   }
   const size_t last = s.find_last_not_of(" \t\r\n");
   return s.substr(first, last - first + 1);
+}
+
+bool HasPackets(const std::string& text) {
+  std::istringstream lines(text);
+  std::string line;
+  while (std::getline(lines, line)) {
+    if (!Trim(line).empty()) {
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace
@@ -109,6 +121,8 @@ void MainController::RefreshPorts() {
 void MainController::Connect(DeviceRole role, const std::string& port,
                              int baud_rate, const std::string& type) {
   ErrorCode code = devices_.SetRole(port, role);
+  const bool role_assigned = utils::IsOk(code);
+
   if (utils::IsOk(code)) {
     code =
         devices_.SetBaudRate(port, {{"baud_rate", std::to_string(baud_rate)}});
@@ -117,6 +131,9 @@ void MainController::Connect(DeviceRole role, const std::string& port,
     code = devices_.OpenPort(port);
   }
   if (!utils::IsOk(code)) {
+    if (role_assigned) {
+      static_cast<void>(devices_.SetRole(port, DeviceRole::kNone));
+    }
     if (on_log) {
       on_log("Connect failed (error " + std::to_string(static_cast<int>(code)) +
              ").");
@@ -231,7 +248,10 @@ void MainController::UpdateControls() {
     return;
   }
   const cmp::CampaignState state = campaign_.State();
-  on_controls(!Active() && !packets_text_.empty(),
+  const bool injector_connected =
+      infos_[DeviceRole::kInjector].link == LinkState::kConnected;
+
+  on_controls(!Active() && injector_connected && HasPackets(packets_text_),
               state == cmp::CampaignState::kRunning,
               state == cmp::CampaignState::kPaused, Active());
 }
