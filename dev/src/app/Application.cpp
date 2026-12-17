@@ -1,30 +1,67 @@
 #include "app/Application.hpp"
 
+#include <QtWidgets/qapplication.h>
+
 #include <memory>
 
 #include "core/adaptor/injector/InjectorController.hpp"
+#include "core/campaign/CampaignManager.hpp"
 #include "core/device_manager/DeviceManager.hpp"
+#include "core/device_manager/DeviceTypes.hpp"
+#include "core/device_manager/SerialLinkInterface.hpp"
+#include "core/main_controller/MainController.hpp"
+#include "gui/GuiAdapter.hpp"
+#include "gui/MainWindow.hpp"
+#include "gui/WindowController.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
 namespace app {
 
-// TODO(ST-181): Remove NOLINT once the methods below use members.
-// NOLINTBEGIN(readability-convert-member-functions-to-static)
 stfuzz::utils::ErrorCode Application::Initialize() {
-  // TODO(ST-181): Create DeviceManager and the injector controller.
+  device_manager_ = std::make_unique<core::device_manager::DeviceManager>();
+
+  core::device_manager::ISerialLink* link = nullptr;
+  const stfuzz::utils::ErrorCode status = device_manager_->GetLink(
+      core::device_manager::DeviceRole::kInjector, link);
+  if (!stfuzz::utils::IsOk(status)) {
+    device_manager_.reset();
+    return status;
+  }
+
+  injector_ = std::make_unique<core::adaptor::injector::InjectorController>(
+      config_, *link);
+  campaign_ = std::make_unique<core::campaign::CampaignManager>(*injector_);
   return stfuzz::utils::ErrorCode::kOk;
 }
 
 stfuzz::utils::ErrorCode Application::Run() {
-  // TODO(ST-183): Create the Qt application and start the GUI event loop.
-  return stfuzz::utils::ErrorCode::kOk;
+  int argc = 1;
+  char name[] = "stfuzz";
+  char* argv[] = {name, nullptr};
+  QApplication qt_app(argc, argv);
+
+  gui::main_window::MainWindow main_window;
+  gui::window_controller::WindowController window_controller(&main_window);
+  controller::MainController main_controller(*device_manager_, *campaign_,
+                                             config_);
+  gui::gui_adapter::GuiAdapter adapter(main_controller);
+  adapter.AttachMainWindow(&main_window);
+  adapter.AttachWindowController(&window_controller);
+
+  const stfuzz::utils::ErrorCode status = window_controller.OpenStartWindow();
+  if (!stfuzz::utils::IsOk(status)) {
+    return status;
+  }
+  return QApplication::exec() == 0 ? stfuzz::utils::ErrorCode::kOk
+                                   : stfuzz::utils::ErrorCode::kUnknown;
 }
 
 void Application::Shutdown() {
-  // TODO(ST-183): Destroy the injector controller, then DeviceManager.
+  campaign_.reset();
+  injector_.reset();
+  device_manager_.reset();
 }
-// NOLINTEND(readability-convert-member-functions-to-static)
 
 }  // namespace app
 }  // namespace stfuzz
