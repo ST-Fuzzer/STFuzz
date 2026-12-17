@@ -212,7 +212,8 @@ DevicesWindow::DevicesWindow(QWidget* parent)
       hint_label_(MakeLabel("", "hint_label")),
       previous_button_(new QPushButton(Text("Previous step"))),
       continue_button_(new QPushButton(Text("Continue"))),
-      devices_(MakeDevices()) {
+      devices_(MakeDevices()),
+      banner_label_(MakeLabel("", "banner_label")) {
   setFixedWidth(kWindowWidth);
 
   role_combo_->addItems(Texts({"Injector", "DUT", "Sniffer"}));
@@ -314,6 +315,12 @@ DevicesWindow::DevicesWindow(QWidget* parent)
   footer_row->addWidget(continue_button_);
 
   QVBoxLayout* layout = BodyLayout();
+  banner_label_->setWordWrap(true);
+  banner_label_->setStyleSheet(
+      Text("color: #b42318; background: #fef3f2; border: 1px solid #fda29b; "
+           "border-radius: 6px; padding: 6px 10px;"));
+  banner_label_->hide();
+  layout->addWidget(banner_label_);
   layout->addLayout(status_row);
   layout->addWidget(devices_table_);
   layout->addSpacing(kSectionGap);
@@ -358,6 +365,16 @@ void DevicesWindow::SetPorts(const QList<PortInfo>& ports) {
   ports_ = ports;
   RebuildPortCombo(port_combo_->currentData().toString());
   UpdateControls();
+}
+
+void DevicesWindow::ShowProblem(const QString& message) {
+  banner_label_->setText(message);
+  banner_label_->show();
+}
+
+void DevicesWindow::ClearProblem() {
+  banner_label_->clear();
+  banner_label_->hide();
 }
 
 void DevicesWindow::SetDevice(const DeviceInfo& device) {

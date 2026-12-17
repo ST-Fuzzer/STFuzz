@@ -1,14 +1,18 @@
 #include "gui/WindowController.hpp"
 
 #include <QtCore/qdir.h>
+#include <QtCore/qlist.h>
 #include <QtCore/qnamespace.h>
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
-#include <QtGui/qkeysequence.h>
-#include <QtGui/qshortcut.h>
+#include <QtCore/qstringlist.h>
+#include <QtCore/qtimer.h>
 #include <QtWidgets/qdialog.h>
+#include <QtWidgets/qlabel.h>
 #include <QtWidgets/qmessagebox.h>
 #include <QtWidgets/qwidget.h>
+
+#include <cstddef>
 
 #include "gui/DevicesWindow.hpp"
 #include "gui/GuiStyle.hpp"
@@ -31,6 +35,177 @@ using RunNameWindow = run_name_and_path_window::RunNameAndPathWindow;
 using DevicesWin = devices_window::DevicesWindow;
 using PacketsWin = packets_config_window::PacketsConfigWindow;
 using PreviewWin = preview_run_window::PreviewRunWindow;
+preview_run_window::DeviceRole ToPreview(devices_window::DeviceRole role) {
+  switch (role) {
+    case devices_window::DeviceRole::kInjector:
+      return preview_run_window::DeviceRole::kInjector;
+    case devices_window::DeviceRole::kDut:
+      return preview_run_window::DeviceRole::kDut;
+    case devices_window::DeviceRole::kSniffer:
+      return preview_run_window::DeviceRole::kSniffer;
+  }
+  return preview_run_window::DeviceRole::kInjector;
+}
+
+preview_run_window::LinkState ToPreview(devices_window::LinkState link) {
+  switch (link) {
+    case devices_window::LinkState::kNotSelected:
+      return preview_run_window::LinkState::kNotSelected;
+    case devices_window::LinkState::kConnected:
+      return preview_run_window::LinkState::kConnected;
+    case devices_window::LinkState::kNotConnected:
+      return preview_run_window::LinkState::kNotConnected;
+    case devices_window::LinkState::kNotUsed:
+      return preview_run_window::LinkState::kNotUsed;
+  }
+  return preview_run_window::LinkState::kNotSelected;
+}
+
+preview_run_window::HealthState ToPreview(devices_window::HealthState health) {
+  switch (health) {
+    case devices_window::HealthState::kUnknown:
+      return preview_run_window::HealthState::kUnknown;
+    case devices_window::HealthState::kAlive:
+      return preview_run_window::HealthState::kAlive;
+    case devices_window::HealthState::kNoResponse:
+      return preview_run_window::HealthState::kNoResponse;
+  }
+  return preview_run_window::HealthState::kUnknown;
+}
+
+void ShowDevices(PreviewWin* window,
+                 const QList<devices_window::DeviceInfo>& devices) {
+  for (const devices_window::DeviceInfo& device : devices) {
+    preview_run_window::DeviceStatus status;
+    status.link = ToPreview(device.link);
+    status.health = ToPreview(device.health);
+    if (!device.port.isEmpty()) {
+      status.detail =
+          device.port + Text(", ") + QString::number(device.baud_rate);
+    }
+    window->SetDevice(ToPreview(device.role), status);
+  }
+}
+
+main_window::DeviceRole ToMain(devices_window::DeviceRole role) {
+  switch (role) {
+    case devices_window::DeviceRole::kInjector:
+      return main_window::DeviceRole::kInjector;
+    case devices_window::DeviceRole::kDut:
+      return main_window::DeviceRole::kDut;
+    case devices_window::DeviceRole::kSniffer:
+      return main_window::DeviceRole::kSniffer;
+  }
+  return main_window::DeviceRole::kInjector;
+}
+
+QString MainLinkText(devices_window::LinkState link) {
+  switch (link) {
+    case devices_window::LinkState::kConnected:
+      return Text("Connected");
+    case devices_window::LinkState::kNotConnected:
+      return Text("Not connected");
+    case devices_window::LinkState::kNotUsed:
+      return Text("Not used");
+    case devices_window::LinkState::kNotSelected:
+      break;
+  }
+  return {};
+}
+
+QString MainHealthText(const devices_window::DeviceInfo& device) {
+  if (device.link != devices_window::LinkState::kConnected) {
+    return {};
+  }
+  switch (device.health) {
+    case devices_window::HealthState::kAlive:
+      return Text("Alive");
+    case devices_window::HealthState::kNoResponse:
+      return Text("No response");
+    case devices_window::HealthState::kUnknown:
+      break;
+  }
+  return Text("Unknown");
+}
+
+void ShowDevicesOnMain(main_window::MainWindow* window,
+                       const QList<devices_window::DeviceInfo>& devices) {
+  if (window == nullptr) {
+    return;
+  }
+  for (const devices_window::DeviceInfo& device : devices) {
+    window->SetDevice(ToMain(device.role), device.port,
+                      MainLinkText(device.link), MainHealthText(device));
+  }
+}
+
+QString PacketsSummary(const QString& packets_text) {
+  int count = 0;
+  for (const QString& line : packets_text.split(QChar(u'\n'))) {
+    if (!line.trimmed().isEmpty()) {
+      ++count;
+    }
+  }
+  if (count == 0) {
+    return {};
+  }
+  if (count == 1) {
+    return Text("1 packet");
+  }
+  return Text("%1 packets").arg(count);
+}
+
+main_window::RunInfo MakeRunInfo(const QString& name, const QString& folder,
+                                 const QString& packets_text) {
+  main_window::RunInfo info;
+  info.name = name;
+  info.folder = folder;
+  info.packets_configuration = PacketsSummary(packets_text);
+  return info;
+}
+
+constexpr int kMonitorMs = 1000;
+
+QString RoleName(devices_window::DeviceRole role) {
+  switch (role) {
+    case devices_window::DeviceRole::kInjector:
+      return Text("Injector");
+    case devices_window::DeviceRole::kDut:
+      return Text("DUT");
+    case devices_window::DeviceRole::kSniffer:
+      return Text("Sniffer");
+  }
+  return {};
+}
+
+bool IsRequired(devices_window::DeviceRole role) {
+  return role != devices_window::DeviceRole::kSniffer;
+}
+
+bool AnyConnected(const QList<devices_window::DeviceInfo>& devices) {
+  int connected = 0;
+  for (const devices_window::DeviceInfo& device : devices) {
+    if (device.link == devices_window::LinkState::kConnected) {
+      ++connected;
+    }
+  }
+  return connected > 0;
+}
+
+QString LostMessage(const QList<devices_window::DeviceRole>& roles) {
+  QStringList names;
+  for (const devices_window::DeviceRole role : roles) {
+    names.append(RoleName(role));
+  }
+  const bool one = roles.size() == 1;
+  const QString verb =
+      one ? Text(" is disconnected.") : Text(" are disconnected.");
+  const QString pronoun = one ? Text("it") : Text("them");
+  return names.join(Text(" and ")) + verb +
+         Text(" The run was stopped. Reconnect ") + pronoun +
+         Text(" to continue.");
+}
+
 bool IsValidRunFolder(const QString& folder) {
   const QDir dir(folder);
   return dir.exists(Text("results.db"));
@@ -41,6 +216,8 @@ bool IsValidRunFolder(const QString& folder) {
 WindowController::WindowController(main_window::MainWindow* main_window,
                                    QObject* parent)
     : QObject(parent), main_window_(main_window) {
+  connect(&monitor_timer_, &QTimer::timeout, this,
+          &WindowController::CheckDevices);
   if (main_window_ != nullptr) {
     connect(main_window_, &main_window::MainWindow::NewRunRequested, this,
             &WindowController::OnNewRunRequested);
@@ -54,41 +231,6 @@ WindowController::WindowController(main_window::MainWindow* main_window,
             &WindowController::OnExitRunRequested);
     connect(main_window_, &main_window::MainWindow::PacketsRequested, this,
             &WindowController::OnPacketsRequested);
-    // TEMPORARY-WALKTHROUGH-PREVIEW-BEGIN
-    // TODO(ahmed): Remove these shortcuts when the earlier windows are done.
-    // Ctrl+Shift+P opens Preview as milestone one shows it (no devices).
-    // Ctrl+Shift+D opens Preview with the Injector and DUT connected.
-    auto* show_preview = new QShortcut(
-        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P), main_window_);
-    show_preview->setContext(Qt::ApplicationShortcut);
-    connect(show_preview, &QShortcut::activated, this, [this] {
-      run_name_ = Text("Run 1");
-      run_folder_ = Text(R"(C:\Users\Engineer\AppData\Local\ST.fuzz\Runs)");
-      static_cast<void>(OpenPreviewWindow());
-    });
-    auto* show_connected = new QShortcut(
-        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D), main_window_);
-    show_connected->setContext(Qt::ApplicationShortcut);
-    connect(show_connected, &QShortcut::activated, this, [this] {
-      run_name_ = Text("Run 1");
-      run_folder_ = Text(R"(C:\Users\Engineer\AppData\Local\ST.fuzz\Runs)");
-      static_cast<void>(OpenPreviewWindow());
-      auto* preview = qobject_cast<PreviewWin*>(current_window_);
-      if (preview == nullptr) {
-        return;
-      }
-      preview_run_window::DeviceStatus injector;
-      injector.link = preview_run_window::LinkState::kConnected;
-      injector.health = preview_run_window::HealthState::kAlive;
-      injector.detail = Text("COM3, 115200");
-      preview->SetDevice(preview_run_window::DeviceRole::kInjector, injector);
-      preview_run_window::DeviceStatus dut;
-      dut.link = preview_run_window::LinkState::kConnected;
-      dut.health = preview_run_window::HealthState::kAlive;
-      dut.detail = Text("COM4, 115200");
-      preview->SetDevice(preview_run_window::DeviceRole::kDut, dut);
-    });
-    // TEMPORARY-WALKTHROUGH-PREVIEW-END
   }
 }
 
@@ -111,7 +253,9 @@ stfuzz::utils::ErrorCode WindowController::ShowWindow(QDialog* window) {
   connect(window, &QDialog::finished, this, [this, window] {
     if (current_window_ == window) {
       current_window_ = nullptr;
-      window->deleteLater();
+      if (!IsPersistent(window)) {
+        window->deleteLater();
+      }
       main_window_->raise();
       main_window_->activateWindow();
     }
@@ -127,7 +271,9 @@ stfuzz::utils::ErrorCode WindowController::ShowWindow(QDialog* window) {
 
   if (previous != nullptr) {
     previous->hide();
-    previous->deleteLater();
+    if (!IsPersistent(previous)) {
+      previous->deleteLater();
+    }
   }
   return stfuzz::utils::ErrorCode::kOk;
 }
@@ -173,7 +319,9 @@ stfuzz::utils::ErrorCode WindowController::OpenMainWindow() {
   }
   if (current_window_ != nullptr) {
     current_window_->hide();
-    current_window_->deleteLater();
+    if (!IsPersistent(current_window_)) {
+      current_window_->deleteLater();
+    }
     current_window_ = nullptr;
   }
   main_window_->show();
@@ -203,28 +351,45 @@ void WindowController::OnOpenMainWindowRequested() {
 }
 
 stfuzz::utils::ErrorCode WindowController::OpenDevicesWindow() {
-  auto* window = new DevicesWin;
-  connect(window, &DevicesWin::PreviousRequested, this,
-          &WindowController::OnDevicesPreviousRequested);
-  connect(window, &DevicesWin::OpenMainWindowRequested, this,
-          &WindowController::OnOpenMainWindowRequested);
-  connect(window, &DevicesWin::ContinueRequested, this,
-          &WindowController::OnDevicesContinued);
-  // TEMPORARY-WALKTHROUGH-BEGIN
-  // TODO(ahmed): Remove this shortcut once Devices is connected to the backend.
-  // Ctrl+Shift+S skips the Devices window, as if Continue was pressed.
-  auto* skip_devices =
-      new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), window);
-  connect(skip_devices, &QShortcut::activated, window,
-          &DevicesWin::ContinueRequested);
-  // TEMPORARY-WALKTHROUGH-END
+  const bool created = devices_window_ == nullptr;
+  if (created) {
+    devices_window_ = new DevicesWin;
+    connect(devices_window_, &QObject::destroyed, this,
+            [this] { devices_window_ = nullptr; });
+    DevicesWin* window = devices_window_;
+    const auto snapshot = [this, window] {
+      devices_snapshot_ = window->devices();
+      ShowDevicesOnMain(main_window_, devices_snapshot_);
+    };
+    connect(window, &DevicesWin::ContinueRequested, this, snapshot);
+    connect(window, &DevicesWin::PreviousRequested, this, snapshot);
+    connect(window, &DevicesWin::OpenMainWindowRequested, this, snapshot);
+    connect(window, &QDialog::finished, this, snapshot);
+    connect(window, &DevicesWin::PreviousRequested, this,
+            &WindowController::OnDevicesPreviousRequested);
+    connect(window, &DevicesWin::OpenMainWindowRequested, this,
+            &WindowController::OnOpenMainWindowRequested);
+    connect(window, &DevicesWin::ContinueRequested, this,
+            &WindowController::OnDevicesContinued);
+    connect(window, &DevicesWin::RemoveRequested, this,
+            &WindowController::OnDeviceRemovedByUser);
+    connect(window, &DevicesWin::ConnectRequested, this, [this] {
+      QTimer::singleShot(0, this, &WindowController::UpdateLostBanner);
+    });
+  }
 
-  const stfuzz::utils::ErrorCode result = ShowWindow(window);
+  const stfuzz::utils::ErrorCode result = ShowWindow(devices_window_);
   if (!stfuzz::utils::IsOk(result)) {
-    delete window;
+    if (created) {
+      delete devices_window_;
+    }
     return result;
   }
-  emit DevicesWindowOpened(window);
+  if (created) {
+    monitor_timer_.start(kMonitorMs);
+    emit DevicesWindowOpened(devices_window_);
+  }
+  UpdateLostBanner();
   return result;
 }
 
@@ -248,6 +413,7 @@ stfuzz::utils::ErrorCode WindowController::OpenPacketsConfigWindow() {
 stfuzz::utils::ErrorCode WindowController::OpenPreviewWindow() {
   auto* window = new PreviewWin;
   window->SetRun(run_name_, run_folder_);
+  ShowDevices(window, devices_snapshot_);
   connect(window, &PreviewWin::EditRequested, this,
           [this](preview_run_window::Section section) {
             switch (section) {
@@ -330,6 +496,8 @@ void WindowController::OnPacketsDone(const QString& packets_text) {
   }
   if (main_window_ != nullptr) {
     main_window_->SetPacketsText(packets_text_);
+    main_window_->SetRunInfo(
+        MakeRunInfo(run_name_, run_folder_, packets_text_));
   }
   UpdateRunStatus();
   static_cast<void>(OpenPreviewWindow());
@@ -341,6 +509,8 @@ void WindowController::OnRunNameContinued(const QString& run_name,
   run_folder_ = folder;
   if (main_window_ != nullptr) {
     main_window_->SetRunLoaded(true);
+    main_window_->SetRunInfo(
+        MakeRunInfo(run_name_, run_folder_, packets_text_));
     main_window_->SetStepState(main_window::Step::kRunNameAndPath,
                                main_window::StepState::kDone);
     main_window_->SetStepState(main_window::Step::kDevices,
@@ -356,6 +526,9 @@ void WindowController::OnExitRunRequested() {
   run_folder_.clear();
   packets_text_.clear();
   devices_continued_ = false;
+  devices_snapshot_.clear();
+  lost_roles_.clear();
+  UpdateLostBanner();
   if (main_window_ != nullptr) {
     main_window_->SetRunLoaded(false);
   }
@@ -367,6 +540,111 @@ void WindowController::OnDevicesRequested() {
 
 void WindowController::OnDevicesPreviousRequested() {
   static_cast<void>(OpenRunNameAndPathWindow());
+}
+
+bool WindowController::IsPersistent(const QDialog* window) const {
+  return window != nullptr && devices_window_ != nullptr &&
+         window == devices_window_;
+}
+
+bool WindowController::RunIsActive() const {
+  if (main_window_ == nullptr) {
+    return false;
+  }
+  const auto* badge = main_window_->findChild<QLabel*>(Text("state_badge"));
+  if (badge == nullptr) {
+    return false;
+  }
+  return badge->text() == Text("Running") || badge->text() == Text("Paused");
+}
+
+void WindowController::CheckDevices() {
+  if (devices_window_ == nullptr) {
+    return;
+  }
+  // Read this first: the scan below can stop the run.
+  const bool run_active = RunIsActive();
+  if (!devices_window_->isVisible() &&
+      AnyConnected(devices_window_->devices())) {
+    emit devices_window_->RefreshPortsRequested();
+  }
+
+  const QList<devices_window::DeviceInfo> devices = devices_window_->devices();
+  QList<devices_window::DeviceRole> lost;
+  for (const devices_window::DeviceInfo& device : devices) {
+    const auto index = static_cast<std::size_t>(device.role);
+    const bool connected = device.link == devices_window::LinkState::kConnected;
+    if (last_connected_.at(index) && !connected) {
+      lost.append(device.role);
+    }
+    last_connected_.at(index) = connected;
+  }
+  devices_snapshot_ = devices;
+  ShowDevicesOnMain(main_window_, devices_snapshot_);
+
+  if (run_active && !lost.isEmpty()) {
+    OnDevicesLost(lost);
+  }
+}
+
+void WindowController::OnDeviceRemovedByUser(devices_window::DeviceRole role) {
+  last_connected_.at(static_cast<std::size_t>(role)) = false;
+  lost_roles_.removeAll(role);
+}
+
+void WindowController::OnDevicesLost(
+    const QList<devices_window::DeviceRole>& roles) {
+  bool required_lost = false;
+  bool sniffer_lost = false;
+  for (const devices_window::DeviceRole role : roles) {
+    if (IsRequired(role)) {
+      required_lost = true;
+      if (!lost_roles_.contains(role)) {
+        lost_roles_.append(role);
+      }
+    } else {
+      sniffer_lost = true;
+    }
+  }
+  if (sniffer_lost) {
+    ShowSnifferLost();
+  }
+  if (required_lost) {
+    static_cast<void>(OpenDevicesWindow());
+  }
+}
+
+void WindowController::UpdateLostBanner() {
+  if (devices_window_ == nullptr) {
+    return;
+  }
+  QList<devices_window::DeviceRole> still_lost;
+  for (const devices_window::DeviceRole role : lost_roles_) {
+    const devices_window::DeviceInfo& info =
+        devices_window_->devices().at(static_cast<int>(role));
+    if (info.link != devices_window::LinkState::kConnected) {
+      still_lost.append(role);
+    }
+  }
+  lost_roles_ = still_lost;
+  if (lost_roles_.isEmpty()) {
+    devices_window_->ClearProblem();
+  } else {
+    devices_window_->ShowProblem(LostMessage(lost_roles_));
+  }
+}
+
+void WindowController::ShowSnifferLost() {
+  if (main_window_ == nullptr) {
+    return;
+  }
+  auto* box = new QMessageBox(
+      QMessageBox::Warning, Text("Sniffer disconnected"),
+      Text("The Sniffer was disconnected, so the run was stopped. Reconnect "
+           "it in the Devices window, or start the run without it."),
+      QMessageBox::Ok, main_window_);
+  box->setAttribute(Qt::WA_DeleteOnClose);
+  box->open();
 }
 
 void WindowController::OnNewRunRequested() {
