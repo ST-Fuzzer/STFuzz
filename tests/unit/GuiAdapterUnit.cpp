@@ -27,6 +27,7 @@
 #include "core/device_manager/DeviceManager.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
+#include "core/feedback_manager/FeedbackManagerInterface.hpp"
 #include "core/main_controller/MainController.hpp"
 #include "gui/DevicesWindow.hpp"
 #include "gui/GuiAdapter.hpp"
@@ -75,6 +76,17 @@ void ProcessEventsFor(std::chrono::milliseconds duration) {
   QCoreApplication::processEvents();
 }
 
+class FakeFeedbackManager final
+    : public stfuzz::core::feedback_manager::IFeedbackManager {
+ public:
+  [[nodiscard]] stfuzz::utils::ErrorCode Collect(
+      stfuzz::core::feedback_manager::FeedbackMap& out) override {
+    out.clear();
+    out["fb_result"] = "OK";
+    return stfuzz::utils::ErrorCode::kOk;
+  }
+};
+
 class GuiAdapterUnitTest : public ::testing::Test {
  protected:
   GuiAdapterUnitTest() : config_(Device::kStm32wb55, Protocol::kIeee802154) {}
@@ -88,7 +100,7 @@ class GuiAdapterUnitTest : public ::testing::Test {
     ASSERT_NE(link, nullptr);
 
     adaptor_ = std::make_unique<InjectorController>(config_, *link);
-    campaign_ = std::make_unique<cmp::CampaignManager>(*adaptor_);
+    campaign_ = std::make_unique<cmp::CampaignManager>(*adaptor_, feedback_);
     controller_ =
         std::make_unique<ctrl::MainController>(devices_, *campaign_, config_);
     adapter_ = std::make_unique<GuiAdapter>(*controller_);
@@ -103,6 +115,7 @@ class GuiAdapterUnitTest : public ::testing::Test {
 
   InjectorConfig config_;
   DeviceManager devices_;
+  FakeFeedbackManager feedback_;
   std::unique_ptr<InjectorController> adaptor_;
   std::unique_ptr<cmp::CampaignManager> campaign_;
   std::unique_ptr<ctrl::MainController> controller_;
