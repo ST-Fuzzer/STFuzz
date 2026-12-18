@@ -10,7 +10,10 @@ namespace stfuzz {
 namespace core {
 namespace device_manager {
 
-void InjectorStm32WbSerialLink::Attach(void* handle) { handle_ = handle; }
+void InjectorStm32WbSerialLink::Attach(void* handle) {
+  handle_ = handle;
+  static_cast<void>(DeviceManager::SendFrame(handle_, "\n"));
+}
 
 void InjectorStm32WbSerialLink::Detach(void* handle) {
   if (handle_ == handle) {
