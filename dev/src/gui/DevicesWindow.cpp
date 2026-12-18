@@ -203,7 +203,6 @@ DevicesWindow::DevicesWindow(QWidget* parent)
       type_combo_(new ArrowComboBox),
       port_combo_(new ArrowComboBox),
       baud_combo_(new ArrowComboBox),
-      refresh_button_(new QPushButton(Text("Refresh"))),
       connect_button_(new QPushButton(Text("Connect"))),
       remove_button_(new QPushButton(Text("Remove Selected"))),
       check_health_button_(new QPushButton(Text("Check health"))),
@@ -284,7 +283,6 @@ DevicesWindow::DevicesWindow(QWidget* parent)
   settings_grid->addWidget(type_combo_, 1, 1);
   settings_grid->addWidget(port_combo_, 1, 2);
   settings_grid->addWidget(baud_combo_, 1, 3);
-  settings_grid->addWidget(refresh_button_, 1, 4);
   settings_grid->setColumnStretch(2, 2);
 
   auto* action_row = new QHBoxLayout;
@@ -343,8 +341,6 @@ DevicesWindow::DevicesWindow(QWidget* parent)
           &DevicesWindow::UpdateControls);
   connect(port_combo_, &QComboBox::currentIndexChanged, this,
           &DevicesWindow::UpdateControls);
-  connect(refresh_button_, &QPushButton::clicked, this,
-          &DevicesWindow::RefreshPortsRequested);
   connect(connect_button_, &QPushButton::clicked, this,
           &DevicesWindow::OnConnectClicked);
   connect(remove_button_, &QPushButton::clicked, this,
@@ -362,6 +358,15 @@ DevicesWindow::DevicesWindow(QWidget* parent)
 }
 
 void DevicesWindow::SetPorts(const QList<PortInfo>& ports) {
+  bool unchanged = ports.size() == ports_.size();
+  for (int i = 0; unchanged && i < ports.size(); ++i) {
+    unchanged = ports[i].name == ports_[i].name &&
+                ports[i].description == ports_[i].description &&
+                ports[i].supported == ports_[i].supported;
+  }
+  if (unchanged) {
+    return;
+  }
   ports_ = ports;
   RebuildPortCombo(port_combo_->currentData().toString());
   UpdateControls();
@@ -465,12 +470,13 @@ void DevicesWindow::RebuildPortCombo(const QString& wanted_port) {
     if (!port.supported) {
       text += Text("  (not supported)");
     } else if (owner >= 0) {
-      text +=
-          Text("  (in use by the ") + role_combo_->itemText(owner) + Text(")");
+      text += Text("  (used as ") + role_combo_->itemText(owner) + Text(")");
     }
     port_combo_->addItem(text, port.name);
     if ((!port.supported || owner >= 0) && model != nullptr) {
-      model->item(port_combo_->count() - 1)->setEnabled(false);
+      QStandardItem* item = model->item(port_combo_->count() - 1);
+      item->setEnabled(false);
+      item->setForeground(QColor(Text(kArrowDisabledColor)));
     }
   }
   port_combo_->setCurrentIndex(port_combo_->findData(wanted_port));

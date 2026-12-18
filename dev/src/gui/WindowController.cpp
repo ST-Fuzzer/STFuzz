@@ -563,7 +563,7 @@ void WindowController::CheckDevices() {
     return;
   }
   const bool run_active = RunIsActive();
-  if (!devices_window_->isVisible() &&
+  if (devices_window_->isVisible() ||
       AnyConnected(devices_window_->devices())) {
     emit devices_window_->RefreshPortsRequested();
   }

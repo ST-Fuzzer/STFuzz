@@ -83,7 +83,6 @@ class DevicesWindow : public framed_dialog::FramedDialog {
   QComboBox* type_combo_;
   QComboBox* port_combo_;
   QComboBox* baud_combo_;
-  QPushButton* refresh_button_;
   QPushButton* connect_button_;
   QPushButton* remove_button_;
   QPushButton* check_health_button_;
