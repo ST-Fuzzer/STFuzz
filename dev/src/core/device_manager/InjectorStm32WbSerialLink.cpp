@@ -1,3 +1,4 @@
+#include <unistd.h>  // dbg_
 #include "core/device_manager/InjectorStm32WbSerialLink.hpp"
 
 #include <string>
@@ -27,11 +28,12 @@ utils::ErrorCode InjectorStm32WbSerialLink::Send(DeviceRole role,
     return utils::ErrorCode::kPortNotOpen;
   }
 
-  const utils::ErrorCode result = DeviceManager::SendFrame(handle_, frame);
+  const utils::ErrorCode result = DeviceManager::SendFrame(handle_, frame + "\r");
   if (!utils::IsOk(result)) {
     return result;
   }
   NotifyFrame(FrameDirection::kSent, role, frame);
+  { std::string dbg_r; for (int dbg_i = 0; dbg_i < 30 && dbg_r.empty(); ++dbg_i) { usleep(20000); DeviceManager::ReceiveFrame(handle_, &dbg_r); } if (!dbg_r.empty()) { dbg_r += "\n"; (void)!::write(2, dbg_r.data(), dbg_r.size()); } }  // dbg_
   return utils::ErrorCode::kOk;
 }
 

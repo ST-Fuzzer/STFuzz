@@ -12,7 +12,7 @@ namespace stm32wb55 {
 namespace ieee802154 {
 
 inline constexpr std::array kEntries{
-    Entry{"default_channel", "15"},
+    Entry{"default_channel", "20"},
     Entry{"max_payload_size", "127"},
 };
 
