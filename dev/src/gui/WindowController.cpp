@@ -434,8 +434,9 @@ stfuzz::utils::ErrorCode WindowController::OpenPreviewWindow() {
   connect(window, &PreviewWin::ContinueWithoutStartingRequested, this,
           &WindowController::OnOpenMainWindowRequested);
   connect(window, &PreviewWin::StartRequested, this, [this] {
-    // TODO(ahmed): Start the run once there is a backend.
-    static_cast<void>(OpenMainWindow());
+    if (stfuzz::utils::IsOk(OpenMainWindow())) {
+      emit StartRunRequested();
+    }
   });
   connect(window, &PreviewWin::OpenMainWindowRequested, this,
           &WindowController::OnOpenMainWindowRequested);

@@ -176,6 +176,8 @@ void GuiAdapter::AttachWindowController(
                    &GuiAdapter::AttachDevicesWindow);
   QObject::connect(controller, &Controller::PacketsTextChanged, this,
                    &GuiAdapter::SetPacketsText);
+  QObject::connect(controller, &Controller::StartRunRequested, this,
+                   &GuiAdapter::StartCampaign);
 }
 
 void GuiAdapter::AttachDevicesWindow(devices_window::DevicesWindow* window) {
