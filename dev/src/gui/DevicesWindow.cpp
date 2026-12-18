@@ -216,7 +216,7 @@ DevicesWindow::DevicesWindow(QWidget* parent)
   setFixedWidth(kWindowWidth);
 
   role_combo_->addItems(Texts({"Injector", "DUT", "Sniffer"}));
-  type_combo_->addItems(Texts({"BLE", "ZigBee"}));
+  type_combo_->addItems(Texts({"BLE", "ZigBee", "IEEE 802.15.4"}));
   type_combo_->setPlaceholderText(Text("Select type"));
   type_combo_->setCurrentIndex(-1);
   port_combo_->setPlaceholderText(Text("Select a port"));

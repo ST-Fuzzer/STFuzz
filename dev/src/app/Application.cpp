@@ -47,6 +47,7 @@ stfuzz::utils::ErrorCode Application::Run() {
   QApplication qt_app(argc, argv.data());
 
   gui::main_window::MainWindow main_window;
+  QApplication::setWindowIcon(main_window.windowIcon());
   gui::window_controller::WindowController window_controller(&main_window);
   controller::MainController main_controller(*device_manager_, *campaign_,
                                              config_);

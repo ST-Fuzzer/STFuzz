@@ -17,6 +17,7 @@
 #include <QtGui/qpainter.h>
 #include <QtGui/qpixmap.h>
 #include <QtGui/qrgb.h>
+#include <QtWidgets/qapplication.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qcombobox.h>
 #include <QtWidgets/qfiledialog.h>
@@ -452,10 +453,7 @@ QWidget* MakeRunLogPanel() {
 }
 
 QWidget* MakeEventLogPanel() {
-  const QString now = NowText();
-  QList<QStringList> events;
-  events.append({now, Text("INFO"), Text("App"), Text("Application started")});
-  events.append({now, Text("INFO"), Text("App"), Text("Session ready")});
+  const QList<QStringList> events;
 
   return MakePanel(
       "Event log",
@@ -465,7 +463,7 @@ QWidget* MakeEventLogPanel() {
       {
           MakeLabel("Verbosity", ""),
           MakeVerbosity({"All events", "Problems only"}),
-          MakeLabel("2 entries", "event_log_count"),
+          MakeLabel("0 entries", "event_log_count"),
       });
 }
 
@@ -623,6 +621,9 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     emit ExitRunRequested();
   }
   QMainWindow::closeEvent(event);
+  if (event->isAccepted()) {
+    QApplication::quit();
+  }
 }
 
 void MainWindow::OnExitRunClicked() {

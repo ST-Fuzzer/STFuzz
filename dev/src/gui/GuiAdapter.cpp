@@ -181,6 +181,14 @@ void GuiAdapter::AttachMainWindow(main_window::MainWindow* window) const {
                    [window](const QString& number, const QString& status) {
                      window->AppendTest(number, status);
                    });
+  QObject::connect(
+      this, &GuiAdapter::LogMessage, window, [window](const QString& message) {
+        const bool failed =
+            message.contains(QStringLiteral("failed"), Qt::CaseInsensitive);
+        window->AppendEvent(
+            failed ? QStringLiteral("ERROR") : QStringLiteral("INFO"),
+            QStringLiteral("Controller"), message);
+      });
 }
 
 void GuiAdapter::AttachWindowController(
@@ -193,6 +201,8 @@ void GuiAdapter::AttachWindowController(
                    &GuiAdapter::AttachDevicesWindow);
   QObject::connect(controller, &Controller::PacketsTextChanged, this,
                    &GuiAdapter::SetPacketsText);
+  QObject::connect(controller, &Controller::StartRunRequested, this,
+                   &GuiAdapter::StartCampaign);
 }
 
 void GuiAdapter::AttachDevicesWindow(devices_window::DevicesWindow* window) {
