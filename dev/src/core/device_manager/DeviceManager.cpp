@@ -768,7 +768,7 @@ utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name) {
     entry.applied_baud = rate;
     link->second->Attach(handle);
   }
-  open_ports_.emplace(port_name, std::move(entry));
+  open_ports_.emplace(port_name, entry);
   return utils::ErrorCode::kOk;
 }
 
