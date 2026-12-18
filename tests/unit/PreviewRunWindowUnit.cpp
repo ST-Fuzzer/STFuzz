@@ -117,8 +117,11 @@ TEST_F(PreviewRunWindowTest, SetDeviceUpdatesStatusHealthDetailAndStartButton) {
 
   // Connect Injector
   window_.SetDevice(DeviceRole::kInjector,
-                    {LinkState::kConnected, HealthState::kAlive,
-                     QString::fromUtf8("COM3 @ 115200")});
+                    {
+                        LinkState::kConnected,
+                        HealthState::kAlive,
+                        QString::fromUtf8("COM3 @ 115200"),
+                    });
   EXPECT_EQ(status_labels.at(0)->text(), QString::fromUtf8("Connected"));
   EXPECT_EQ(dots.at(0)->property("state").toString(),
             QString::fromUtf8("good"));
@@ -136,8 +139,11 @@ TEST_F(PreviewRunWindowTest, SetDeviceUpdatesStatusHealthDetailAndStartButton) {
   EXPECT_FALSE(start_btn->isEnabled());
 
   // Connect DUT
-  window_.SetDevice(DeviceRole::kDut, {LinkState::kConnected,
-                                       HealthState::kNoResponse, QString()});
+  window_.SetDevice(DeviceRole::kDut, {
+                                          LinkState::kConnected,
+                                          HealthState::kNoResponse,
+                                          QString(),
+                                      });
   EXPECT_EQ(status_labels.at(1)->text(), QString::fromUtf8("Connected"));
   EXPECT_EQ(healths.at(1)->text(), QString::fromUtf8("No response"));
   EXPECT_EQ(healths.at(1)->property("state").toString(),

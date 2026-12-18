@@ -58,7 +58,7 @@ class FakeAdaptor final : public adaptor::IAdaptor {
 
   void SetBlockSend(bool block) {
     {
-      std::lock_guard<std::mutex> lock(mutex_);
+      std::scoped_lock lock(mutex_);
       block_send_ = block;
     }
     if (!block) {
@@ -69,27 +69,27 @@ class FakeAdaptor final : public adaptor::IAdaptor {
   void Unblock() { SetBlockSend(false); }
 
   void SetSendResult(ErrorCode result) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::scoped_lock lock(mutex_);
     send_result_ = result;
   }
 
   void SetScriptedResults(std::initializer_list<ErrorCode> results) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::scoped_lock lock(mutex_);
     scripted_results_.assign(results.begin(), results.end());
   }
 
   bool IsInSend() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::scoped_lock lock(mutex_);
     return in_send_;
   }
 
   std::vector<std::string> SentFrames() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::scoped_lock lock(mutex_);
     return sent_frames_;
   }
 
   void Reset() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::scoped_lock lock(mutex_);
     sent_frames_.clear();
     scripted_results_.clear();
     send_result_ = ErrorCode::kOk;

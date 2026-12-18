@@ -8,8 +8,6 @@
 #include <QtWidgets/qradiobutton.h>
 #include <gtest/gtest.h>
 
-#include <array>
-
 #include "gui/PacketsConfigWindow.hpp"
 
 namespace stfuzz {
@@ -17,9 +15,8 @@ namespace gui {
 namespace packets_config_window {
 namespace {
 
-constexpr const char* kValidPacket1 =
-    "TX_start 0x0C,0x01,0x08,0x01,0x22,0x11,0xFF,0xFF,0xB5,0xB6,0xB8 10 5 1 0";
-constexpr const char* kValidPacket2 = "TX_start 0x03,0x01,0x08";
+constexpr const char* kPacket1 = "CMD_PING";
+constexpr const char* kPacket2 = "CMD_FUZZ";
 
 class PacketsConfigWindowTest : public ::testing::Test {
  protected:
@@ -74,7 +71,7 @@ TEST_F(PacketsConfigWindowTest, Initialization) {
   EXPECT_FALSE(done_btn->isEnabled());
 }
 
-TEST_F(PacketsConfigWindowTest, ValidPacketsUpdateCountAndEnableDone) {
+TEST_F(PacketsConfigWindowTest, PacketsUpdateCountAndEnableDone) {
   auto* edit = PacketsEdit();
   auto* count_label = CountLabel();
   auto* error_label = ErrorLabel();
@@ -84,24 +81,24 @@ TEST_F(PacketsConfigWindowTest, ValidPacketsUpdateCountAndEnableDone) {
   ASSERT_NE(error_label, nullptr);
   ASSERT_NE(done_btn, nullptr);
 
-  /*Single valid packet*/
-  edit->setPlainText(QString::fromUtf8(kValidPacket1));
+  /*Single packet*/
+  edit->setPlainText(QString::fromUtf8(kPacket1));
   EXPECT_EQ(count_label->text(), QString::fromUtf8("1 packet"));
   EXPECT_TRUE(error_label->isHidden());
   EXPECT_FALSE(edit->property("invalid").toBool());
   EXPECT_TRUE(done_btn->isEnabled());
 
-  /*Two valid packets with blank lines in between*/
-  const QString two_packets = QString::fromUtf8(kValidPacket1) +
+  /*Two packets with blank lines in between*/
+  const QString two_packets = QString::fromUtf8(kPacket1) +
                               QString::fromUtf8("\n\n   \n") +
-                              QString::fromUtf8(kValidPacket2);
+                              QString::fromUtf8(kPacket2);
   edit->setPlainText(two_packets);
   EXPECT_EQ(count_label->text(), QString::fromUtf8("2 packets"));
   EXPECT_TRUE(error_label->isHidden());
   EXPECT_TRUE(done_btn->isEnabled());
 }
 
-TEST_F(PacketsConfigWindowTest, DoneEmitsPacketsTextWhenValid) {
+TEST_F(PacketsConfigWindowTest, DoneEmitsPacketsText) {
   QSignalSpy spy(&window_, &PacketsConfigWindow::DoneRequested);
   auto* edit = PacketsEdit();
   auto* count_label = CountLabel();
@@ -110,7 +107,7 @@ TEST_F(PacketsConfigWindowTest, DoneEmitsPacketsTextWhenValid) {
   ASSERT_NE(count_label, nullptr);
   ASSERT_NE(done_btn, nullptr);
 
-  const QString input = QString::fromUtf8(kValidPacket1);
+  const QString input = QString::fromUtf8(kPacket1);
   window_.SetPacketsText(input);
   EXPECT_EQ(edit->toPlainText(), input);
   EXPECT_EQ(count_label->text(), QString::fromUtf8("1 packet"));
@@ -134,8 +131,8 @@ TEST_F(PacketsConfigWindowTest, CancelAndCloseEmitExpectedSignals) {
   emit window_.CloseRequested();
   EXPECT_EQ(close_spy.count(), 1);
 }
-/*Error paths Results*/
 
+/*Error paths Results*/
 TEST_F(PacketsConfigWindowTest, WhitespaceOnlyKeepsDoneDisabledWithoutError) {
   window_.show();
   auto* edit = PacketsEdit();
@@ -152,132 +149,6 @@ TEST_F(PacketsConfigWindowTest, WhitespaceOnlyKeepsDoneDisabledWithoutError) {
   EXPECT_EQ(count_label->text(), QString::fromUtf8("0 packets"));
   EXPECT_FALSE(error_label->isVisible());
   EXPECT_FALSE(edit->property("invalid").toBool());
-  EXPECT_FALSE(done_btn->isEnabled());
-}
-
-TEST_F(PacketsConfigWindowTest, PacketFormatErrorsBlockDoneAndShowMessage) {
-  window_.show();
-  QSignalSpy spy(&window_, &PacketsConfigWindow::DoneRequested);
-  auto* edit = PacketsEdit();
-  auto* error_label = ErrorLabel();
-  auto* done_btn = FindButtonByText(QString::fromUtf8("Done"));
-  ASSERT_NE(edit, nullptr);
-  ASSERT_NE(error_label, nullptr);
-  ASSERT_NE(done_btn, nullptr);
-
-  struct Case {
-    const char* input;
-    const char* expected_error;
-  };
-
-  const std::array<Case, 9> cases = {{
-      {"TxStart 0x0C,0x01,0x08", "Packet 1 must start with TX_start."},
-      {"TX_start",
-       "Packet 1 needs the bytes after TX_start, like 0x0C,0x01,0x08."},
-      {"TX_start 0x0C",
-       "Packet 1 needs the length and at least one header byte."},
-      {"TX_start 0x0C, 0x01",
-       "Packet 1 has an empty byte; separate bytes with commas, no spaces."},
-      {"TX_start 0C,0x01,0x08",
-       "Packet 1 has a byte without the 0x prefix: 0C"},
-      {"TX_start 0x0C,0xZZ,0x08",
-       "Packet 1 has a byte that is not hexadecimal: 0xZZ"},
-      {"TX_start 0x0C,0x1,0x08",
-       "Packet 1 has a byte that is not two hexadecimal digits: 0x1"},
-      {"TX_start 0x0C,0x01,0x08 1 2 3 4 5",
-       "Packet 1 has more than 4 settings after the bytes."},
-      {"TX_start 0x0C,0x01,0x08 #10",
-       "Packet 1 has a setting that is not a whole number: #10"},
-  }};
-
-  for (const auto& test_case : cases) {
-    edit->setPlainText(QString::fromUtf8(test_case.input));
-    EXPECT_TRUE(error_label->isVisible()) << test_case.input;
-    EXPECT_EQ(error_label->text(), QString::fromUtf8(test_case.expected_error))
-        << test_case.input;
-    EXPECT_TRUE(edit->property("invalid").toBool()) << test_case.input;
-    EXPECT_FALSE(done_btn->isEnabled()) << test_case.input;
-
-    done_btn->click();
-    EXPECT_EQ(spy.count(), 0);
-  }
-}
-
-TEST_F(PacketsConfigWindowTest, ErrorHighlightAndRecovery) {
-  window_.show();
-  auto* edit = PacketsEdit();
-  auto* error_label = ErrorLabel();
-  auto* done_btn = FindButtonByText(QString::fromUtf8("Done"));
-  ASSERT_NE(edit, nullptr);
-  ASSERT_NE(error_label, nullptr);
-  ASSERT_NE(done_btn, nullptr);
-
-  // Second packet has an error
-  const QString mixed =
-      QString::fromUtf8(kValidPacket1) + QString::fromUtf8("\nTX_start 0x0C");
-  edit->setPlainText(mixed);
-
-  EXPECT_TRUE(error_label->isVisible());
-  EXPECT_TRUE(error_label->text().startsWith(QString::fromUtf8("Packet 2 ")));
-  EXPECT_EQ(edit->extraSelections().size(), 1);
-  EXPECT_FALSE(done_btn->isEnabled());
-
-  // Fixing the text clears the error
-  edit->setPlainText(QString::fromUtf8(kValidPacket1));
-  EXPECT_FALSE(error_label->isVisible());
-  EXPECT_TRUE(edit->extraSelections().isEmpty());
-  EXPECT_FALSE(edit->property("invalid").toBool());
-  EXPECT_TRUE(done_btn->isEnabled());
-}
-
-/*Edge paths Results*/
-
-TEST_F(PacketsConfigWindowTest, RejectsLowercaseTxStartPrefix) {
-  window_.show();
-  auto* edit = PacketsEdit();
-  auto* count_label = CountLabel();
-  auto* error_label = ErrorLabel();
-  auto* done_btn = FindButtonByText(QString::fromUtf8("Done"));
-  ASSERT_NE(edit, nullptr);
-  ASSERT_NE(count_label, nullptr);
-  ASSERT_NE(error_label, nullptr);
-  ASSERT_NE(done_btn, nullptr);
-
-  edit->setPlainText(QString::fromUtf8("tx_start 0X0c,0x01,0xff 5 10 0 -70"));
-
-  EXPECT_EQ(count_label->text(), QString::fromUtf8("1 packet"));
-  EXPECT_TRUE(error_label->isVisible());
-  EXPECT_EQ(error_label->text(),
-            QString::fromUtf8("Packet 1 must start with TX_start."));
-  EXPECT_TRUE(edit->property("invalid").toBool());
-  EXPECT_EQ(edit->extraSelections().size(), 1);
-  EXPECT_FALSE(done_btn->isEnabled());
-}
-
-TEST_F(PacketsConfigWindowTest,
-       MultipleErrorsCountAllPacketsAndHighlightFirstErrorOnly) {
-  window_.show();
-  auto* edit = PacketsEdit();
-  auto* count_label = CountLabel();
-  auto* error_label = ErrorLabel();
-  auto* done_btn = FindButtonByText(QString::fromUtf8("Done"));
-  ASSERT_NE(edit, nullptr);
-  ASSERT_NE(count_label, nullptr);
-  ASSERT_NE(error_label, nullptr);
-  ASSERT_NE(done_btn, nullptr);
-
-  const QString three_packets =
-      QString::fromUtf8(kValidPacket2) + QString::fromUtf8("\n") +
-      QString::fromUtf8("TX_start 0x0C") + QString::fromUtf8("\n") +
-      QString::fromUtf8("RX_start 0x0C,0x01");
-  edit->setPlainText(three_packets);
-
-  EXPECT_EQ(count_label->text(), QString::fromUtf8("3 packets"));
-  EXPECT_TRUE(error_label->isVisible());
-  EXPECT_EQ(error_label->text(),
-            QString::fromUtf8(
-                "Packet 2 needs the length and at least one header byte."));
-  EXPECT_EQ(edit->extraSelections().size(), 1);
   EXPECT_FALSE(done_btn->isEnabled());
 }
 

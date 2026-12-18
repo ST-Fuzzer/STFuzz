@@ -173,9 +173,14 @@ TEST_F(DevicesWindowTest, SetPortsPopulatesAndDisablesInUsePorts) {
   ASSERT_NE(role_combo, nullptr);
   ASSERT_NE(port_combo, nullptr);
 
-  window_.SetDevice({DeviceRole::kInjector, QString::fromUtf8("COM3"), 115200,
-                     QString::fromUtf8("BLE"), LinkState::kConnected,
-                     HealthState::kAlive});
+  window_.SetDevice({
+      DeviceRole::kInjector,
+      QString::fromUtf8("COM3"),
+      115200,
+      QString::fromUtf8("BLE"),
+      LinkState::kConnected,
+      HealthState::kAlive,
+  });
   window_.SetPorts({
       {QString::fromUtf8("COM3"), QString::fromUtf8("USB Serial")},
       {QString::fromUtf8("COM4"), QString()},
@@ -265,9 +270,14 @@ TEST_F(DevicesWindowTest, SetDeviceUpdatesTableAndActionButtons) {
   ASSERT_NE(check_health_btn, nullptr);
 
   window_.SetPorts({{QString::fromUtf8("COM7"), QString()}});
-  window_.SetDevice({DeviceRole::kInjector, QString::fromUtf8("COM7"), 57600,
-                     QString::fromUtf8("ZigBee"), LinkState::kConnected,
-                     HealthState::kAlive});
+  window_.SetDevice({
+      DeviceRole::kInjector,
+      QString::fromUtf8("COM7"),
+      57600,
+      QString::fromUtf8("ZigBee"),
+      LinkState::kConnected,
+      HealthState::kAlive,
+  });
 
   EXPECT_EQ(table->item(0, 1)->text(), QString::fromUtf8("ZigBee"));
   EXPECT_EQ(table->item(0, 2)->text(), QString::fromUtf8("COM7"));
@@ -296,9 +306,14 @@ TEST_F(DevicesWindowTest, SetDeviceUpdatesTableAndActionButtons) {
             DeviceRole::kInjector);
 
   // Disconnected state with an assigned port
-  window_.SetDevice({DeviceRole::kInjector, QString::fromUtf8("COM7"), 57600,
-                     QString::fromUtf8("ZigBee"), LinkState::kNotConnected,
-                     HealthState::kNoResponse});
+  window_.SetDevice({
+      DeviceRole::kInjector,
+      QString::fromUtf8("COM7"),
+      57600,
+      QString::fromUtf8("ZigBee"),
+      LinkState::kNotConnected,
+      HealthState::kNoResponse,
+  });
   EXPECT_EQ(table->item(0, 5)->text(), QString::fromUtf8("Not connected"));
   EXPECT_EQ(table->item(0, 6)->text(), QString::fromUtf8("No response"));
   EXPECT_TRUE(connect_btn->isEnabled());
@@ -317,9 +332,14 @@ TEST_F(DevicesWindowTest, OnlineStatusHintsAndContinueButton) {
   ASSERT_NE(continue_btn, nullptr);
 
   // Only Injector connected -> still offline, needs DUT.
-  window_.SetDevice({DeviceRole::kInjector, QString::fromUtf8("COM1"), 115200,
-                     QString::fromUtf8("BLE"), LinkState::kConnected,
-                     HealthState::kUnknown});
+  window_.SetDevice({
+      DeviceRole::kInjector,
+      QString::fromUtf8("COM1"),
+      115200,
+      QString::fromUtf8("BLE"),
+      LinkState::kConnected,
+      HealthState::kUnknown,
+  });
   EXPECT_TRUE(status_label->text().contains(QString::fromUtf8("Offline"),
                                             Qt::CaseInsensitive));
   EXPECT_TRUE(required_label->text().contains(QString::fromUtf8("1 / 2")));
@@ -328,26 +348,48 @@ TEST_F(DevicesWindowTest, OnlineStatusHintsAndContinueButton) {
   EXPECT_FALSE(continue_btn->isEnabled());
 
   // Connecting Sniffer alone does not satisfy required devices.
-  window_.SetDevice({DeviceRole::kSniffer, QString::fromUtf8("COM9"), 115200,
-                     QString(), LinkState::kConnected, HealthState::kUnknown});
+  window_.SetDevice({
+      DeviceRole::kSniffer,
+      QString::fromUtf8("COM9"),
+      115200,
+      QString(),
+      LinkState::kConnected,
+      HealthState::kUnknown,
+  });
   EXPECT_TRUE(required_label->text().contains(QString::fromUtf8("1 / 2")));
   EXPECT_FALSE(continue_btn->isEnabled());
 
   // Only DUT connected -> needs Injector.
-  window_.SetDevice({DeviceRole::kInjector, QString(), 0, QString(),
-                     LinkState::kNotSelected, HealthState::kUnknown});
-  window_.SetDevice({DeviceRole::kDut, QString::fromUtf8("COM2"), 115200,
-                     QString::fromUtf8("BLE"), LinkState::kConnected,
-                     HealthState::kUnknown});
+  window_.SetDevice({
+      DeviceRole::kInjector,
+      QString(),
+      0,
+      QString(),
+      LinkState::kNotSelected,
+      HealthState::kUnknown,
+  });
+  window_.SetDevice({
+      DeviceRole::kDut,
+      QString::fromUtf8("COM2"),
+      115200,
+      QString::fromUtf8("BLE"),
+      LinkState::kConnected,
+      HealthState::kUnknown,
+  });
   EXPECT_TRUE(required_label->text().contains(QString::fromUtf8("1 / 2")));
   EXPECT_TRUE(hint_label->text().contains(QString::fromUtf8("Injector")));
   EXPECT_FALSE(hint_label->text().contains(QString::fromUtf8("DUT")));
   EXPECT_FALSE(continue_btn->isEnabled());
 
   // Both Injector and DUT connected -> Online and Continue enabled.
-  window_.SetDevice({DeviceRole::kInjector, QString::fromUtf8("COM1"), 115200,
-                     QString::fromUtf8("BLE"), LinkState::kConnected,
-                     HealthState::kUnknown});
+  window_.SetDevice({
+      DeviceRole::kInjector,
+      QString::fromUtf8("COM1"),
+      115200,
+      QString::fromUtf8("BLE"),
+      LinkState::kConnected,
+      HealthState::kUnknown,
+  });
   EXPECT_TRUE(status_label->text().contains(QString::fromUtf8("Online"),
                                             Qt::CaseInsensitive));
   EXPECT_TRUE(required_label->text().contains(QString::fromUtf8("2 / 2")));
@@ -389,9 +431,14 @@ TEST_F(DevicesWindowTest, SetDeviceForOtherRoleUpdatesPortAvailability) {
   EXPECT_EQ(port_combo->currentData().toString(), QString::fromUtf8("COM3"));
 
   // Update DUT (row 1) to use COM4 while Injector is still selected
-  window_.SetDevice({DeviceRole::kDut, QString::fromUtf8("COM4"), 115200,
-                     QString::fromUtf8("BLE"), LinkState::kConnected,
-                     HealthState::kAlive});
+  window_.SetDevice({
+      DeviceRole::kDut,
+      QString::fromUtf8("COM4"),
+      115200,
+      QString::fromUtf8("BLE"),
+      LinkState::kConnected,
+      HealthState::kAlive,
+  });
 
   // COM3 stays selected for Injector, while COM4 becomes disabled
   EXPECT_EQ(port_combo->currentData().toString(), QString::fromUtf8("COM3"));
@@ -465,12 +512,22 @@ TEST_F(DevicesWindowTest, NavigationAndCloseSignals) {
   previous_btn->click();
   EXPECT_EQ(previous_spy.count(), 1);
 
-  window_.SetDevice({DeviceRole::kInjector, QString::fromUtf8("COM1"), 115200,
-                     QString::fromUtf8("BLE"), LinkState::kConnected,
-                     HealthState::kUnknown});
-  window_.SetDevice({DeviceRole::kDut, QString::fromUtf8("COM2"), 115200,
-                     QString::fromUtf8("BLE"), LinkState::kConnected,
-                     HealthState::kUnknown});
+  window_.SetDevice({
+      DeviceRole::kInjector,
+      QString::fromUtf8("COM1"),
+      115200,
+      QString::fromUtf8("BLE"),
+      LinkState::kConnected,
+      HealthState::kUnknown,
+  });
+  window_.SetDevice({
+      DeviceRole::kDut,
+      QString::fromUtf8("COM2"),
+      115200,
+      QString::fromUtf8("BLE"),
+      LinkState::kConnected,
+      HealthState::kUnknown,
+  });
   continue_btn->click();
   EXPECT_EQ(continue_spy.count(), 1);
 

@@ -15,31 +15,33 @@ class SerDesTest : public ::testing::Test {
     std::string_view value;
   };
 
-  const std::array<Entry, 23> table_{{
-      {"login", "User <name> logged in from <ip>!"},
-      {"ping", "PING"},
-      {"unclosed", "User <name logged in"},
-      {"Unopened", "User name> logged in"},
-      {"single", "<name>"},
-      {"login2", "<name> logged in from <ip>"},
-      {"comp1", R"(<num1> is \< <num2>)"},
-      {"comp2", R"(<num1> is \> <num2>)"},
-      {"empty", ""},
-      {"adjacent", "User <name><ip>"},
-      {"trailing", "ID=<id>"},
-      {"esc_only", R"(\<tag\>)"},
-      {"esc_open_ph", R"(\<name>)"},
-      {"esc_unclosed", R"(\<<name)"},
-      {"esc_around_ph", R"(\<<name>\>)"},
-      {"trail_bs", R"(abc\)"},
-      {"bs_normal", R"(a\b)"},
-      {"path", R"(C:\<dir>)"},
-      {"ph_esc_close", R"(<name\>)"},
-      {"colon", "<a>:<b>"},
-      {"after_gt", "<a>:>"},
-      {"dup", "first"},
-      {"dup", "second"},
-  }};
+  const std::array<Entry, 23> table_{
+      {
+          {"login", "User <name> logged in from <ip>!"},
+          {"ping", "PING"},
+          {"unclosed", "User <name logged in"},
+          {"Unopened", "User name> logged in"},
+          {"single", "<name>"},
+          {"login2", "<name> logged in from <ip>"},
+          {"comp1", R"(<num1> is \< <num2>)"},
+          {"comp2", R"(<num1> is \> <num2>)"},
+          {"empty", ""},
+          {"adjacent", "User <name><ip>"},
+          {"trailing", "ID=<id>"},
+          {"esc_only", R"(\<tag\>)"},
+          {"esc_open_ph", R"(\<name>)"},
+          {"esc_unclosed", R"(\<<name)"},
+          {"esc_around_ph", R"(\<<name>\>)"},
+          {"trail_bs", R"(abc\)"},
+          {"bs_normal", R"(a\b)"},
+          {"path", R"(C:\<dir>)"},
+          {"ph_esc_close", R"(<name\>)"},
+          {"colon", "<a>:<b>"},
+          {"after_gt", "<a>:>"},
+          {"dup", "first"},
+          {"dup", "second"},
+      },
+  };
 };
 
 /* Happy Results */
