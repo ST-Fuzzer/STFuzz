@@ -492,10 +492,7 @@ QWidget* MakeRunLogPanel() {
 }
 
 QWidget* MakeEventLogPanel() {
-  const QString now = NowText();
-  QList<QStringList> events;
-  events.append({now, Text("INFO"), Text("App"), Text("Application started")});
-  events.append({now, Text("INFO"), Text("App"), Text("Session ready")});
+  const QList<QStringList> events;
 
   return MakePanel(
       "Event log",
@@ -505,7 +502,7 @@ QWidget* MakeEventLogPanel() {
       {
           MakeLabel("Verbosity", ""),
           MakeVerbosity({"All events", "Problems only"}),
-          MakeLabel("2 entries", "event_log_count"),
+          MakeLabel("0 entries", "event_log_count"),
       });
 }
 

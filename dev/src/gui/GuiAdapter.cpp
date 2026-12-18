@@ -156,6 +156,14 @@ void GuiAdapter::AttachMainWindow(main_window::MainWindow* window) const {
                    &MainWin::SetRunStatus);
   QObject::connect(this, &GuiAdapter::ControlsChanged, window,
                    &MainWin::SetCampaignControls);
+  QObject::connect(
+      this, &GuiAdapter::LogMessage, window, [window](const QString& message) {
+        const bool failed =
+            message.contains(QStringLiteral("failed"), Qt::CaseInsensitive);
+        window->AppendEvent(
+            failed ? QStringLiteral("ERROR") : QStringLiteral("INFO"),
+            QStringLiteral("Controller"), message);
+      });
 }
 
 void GuiAdapter::AttachWindowController(
