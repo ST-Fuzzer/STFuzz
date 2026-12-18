@@ -17,6 +17,7 @@
 #include <QtGui/qpainter.h>
 #include <QtGui/qpixmap.h>
 #include <QtGui/qrgb.h>
+#include <QtWidgets/qapplication.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qcombobox.h>
 #include <QtWidgets/qfiledialog.h>
@@ -660,6 +661,9 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     emit ExitRunRequested();
   }
   QMainWindow::closeEvent(event);
+  if (event->isAccepted()) {
+    QApplication::quit();
+  }
 }
 
 void MainWindow::OnExitRunClicked() {

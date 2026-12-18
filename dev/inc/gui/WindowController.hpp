@@ -27,6 +27,7 @@ class WindowController : public QObject {
  public:
   explicit WindowController(main_window::MainWindow* main_window,
                             QObject* parent = nullptr);
+  ~WindowController() override;
 
   [[nodiscard]] stfuzz::utils::ErrorCode ShowWindow(QDialog* window);
 

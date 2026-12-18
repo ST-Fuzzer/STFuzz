@@ -247,7 +247,6 @@ stfuzz::utils::ErrorCode WindowController::ShowWindow(QDialog* window) {
 
   QDialog* previous = current_window_;
 
-  window->setParent(main_window_, window->windowFlags());
   current_window_ = window;
 
   connect(window, &QDialog::finished, this, [this, window] {
@@ -267,7 +266,7 @@ stfuzz::utils::ErrorCode WindowController::ShowWindow(QDialog* window) {
     }
   });
 
-  window->open();
+  window->show();
 
   if (previous != nullptr) {
     previous->hide();
@@ -541,6 +540,12 @@ void WindowController::OnDevicesRequested() {
 
 void WindowController::OnDevicesPreviousRequested() {
   static_cast<void>(OpenRunNameAndPathWindow());
+}
+
+WindowController::~WindowController() {
+  monitor_timer_.stop();
+  delete devices_window_;
+  delete current_window_;
 }
 
 bool WindowController::IsPersistent(const QDialog* window) const {
