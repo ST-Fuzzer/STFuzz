@@ -20,7 +20,7 @@ namespace main_window {
 namespace {
 
 void ClickMessageBox(QMessageBox::ButtonRole role) {
-  QTimer::singleShot(0, [role]() {
+  QTimer::singleShot(0, [role] {
     for (QWidget* widget : QApplication::topLevelWidgets()) {
       auto* box = qobject_cast<QMessageBox*>(widget);
       if (box == nullptr || !box->isVisible()) {

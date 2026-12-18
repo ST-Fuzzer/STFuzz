@@ -363,12 +363,14 @@ class GuiAdapterIntTest : public ::testing::Test {
 
   void ExpectCampaignControls(bool can_start, bool can_pause, bool can_resume,
                               bool can_stop, const char* state_name) {
-    const std::array<std::pair<const char*, bool>, 4> expected = {{
-        {"Start", can_start},
-        {"Pause", can_pause},
-        {"Resume", can_resume},
-        {"Stop", can_stop},
-    }};
+    const std::array<std::pair<const char*, bool>, 4> expected = {
+        {
+            {"Start", can_start},
+            {"Pause", can_pause},
+            {"Resume", can_resume},
+            {"Stop", can_stop},
+        },
+    };
     for (const auto& [label, is_enabled] : expected) {
       QAbstractButton* btn =
           FindButtonByText(main_window_.get(), QString::fromUtf8(label));
