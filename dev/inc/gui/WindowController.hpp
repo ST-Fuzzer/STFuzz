@@ -45,8 +45,6 @@ class WindowController : public QObject {
   QWidget* main_window() const { return main_window_; }
   QDialog* current_window() const { return current_window_; }
 
-  // Runs once a second. Rescans while a device is connected, and reacts when
-  // a device disappears during a run.
   void CheckDevices();
 
  signals:

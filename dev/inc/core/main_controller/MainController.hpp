@@ -1,67 +1,69 @@
-
 #pragma once
 
-#include <QtCore/qobject.h>
-#include <QtCore/qstring.h>
-#include <QtCore/qtimer.h>
-
+#include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 #include "core/adaptor/AdaptorConfigInterface.hpp"
 #include "core/campaign/CampaignManager.hpp"
 #include "core/device_manager/DeviceManager.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
-#include "gui/DevicesWindow.hpp"
-#include "gui/MainWindow.hpp"
-
-namespace stfuzz {
-namespace gui {
-namespace window_controller {
-class WindowController;
-}
-}  // namespace gui
-}  // namespace stfuzz
 
 namespace stfuzz {
 namespace controller {
 
-class MainController : public QObject {
-  Q_OBJECT
+enum class LinkState { kDisconnected, kConnected, kNotUsed };
 
+struct PortInfo {
+  std::string name;
+  std::string description;
+  bool supported = false;
+};
+
+struct DeviceInfo {
+  core::device_manager::DeviceRole role =
+      core::device_manager::DeviceRole::kNone;
+  std::string port;
+  int baud_rate = 0;
+  std::string device_type;
+  LinkState link = LinkState::kDisconnected;
+};
+
+class MainController {
  public:
-  MainController(gui::main_window::MainWindow* main_window,
-                 gui::window_controller::WindowController* window_controller,
-                 core::device_manager::DeviceManager& devices,
+  MainController(core::device_manager::DeviceManager& devices,
                  core::campaign::CampaignManager& campaign,
-                 const core::adaptor::IAdaptorConfig& config,
-                 QObject* parent = nullptr);
+                 const core::adaptor::IAdaptorConfig& config);
 
-  void BindDevicesWindow(gui::devices_window::DevicesWindow* window);
-  void SetPacketsText(const QString& text);
+  void SetPacketsText(const std::string& text);
+  void RefreshPorts();
+  void Connect(core::device_manager::DeviceRole role, const std::string& port,
+               int baud_rate, const std::string& type);
+  void Remove(core::device_manager::DeviceRole role);
   void StartCampaign();
   void PauseCampaign();
   void ResumeCampaign();
   void StopCampaign();
   void ExitRun();
+  void SendAllDevices();  // TODO: call after the devices window is created
+  void Poll();            // TODO:call periodically (e.g. from a QTimer)
+
+  // TODO: controller -> GUI (English text, the GUI translates).
+  std::function<void(const std::string&)> on_log;
+  std::function<void(const std::vector<PortInfo>&)> on_ports;
+  std::function<void(const DeviceInfo&)> on_device;
+  std::function<void(const std::string&, const std::string&)> on_run_status;
+  std::function<void(bool, bool, bool, bool)>
+      on_controls;  // start, pause, resume, stop
 
  private:
-  void RefreshPorts();
-  void Connect(core::device_manager::DeviceRole role, const QString& port,
-               int baud_rate, const QString& type);
-  void Remove(core::device_manager::DeviceRole role);
   bool Active() const;
-  void Poll();
   void UpdateControls();
-  void Log(const QString& message);
 
-  gui::main_window::MainWindow* main_window_;
-  gui::devices_window::DevicesWindow* window_ = nullptr;
-  QTimer timer_;
-  QString packets_text_;
+  std::string packets_text_;
   std::string vendor_id_;
-  std::map<core::device_manager::DeviceRole, gui::devices_window::DeviceInfo>
-      infos_;
+  std::map<core::device_manager::DeviceRole, DeviceInfo> infos_;
 
   core::device_manager::DeviceManager& devices_;
   core::campaign::CampaignManager& campaign_;
