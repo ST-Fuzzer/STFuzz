@@ -79,7 +79,8 @@ QPlainTextEdit { background: white; color: #03234b;
 const char* MainWindowSheet() {
   return R"(
 QMainWindow, QStatusBar { background: #eef2f7; color: #1b2a41; }
-QLabel { background: transparent; }
+QLabel { background: transparent; color: #1b2a41; }
+QMessageBox { background: white; }
 QFrame#panel { background: white; border: 1px solid #c9d3e0; }
 QFrame#panel_header { background: #0b2a5b; border: none; }
 QFrame#panel_header QLabel { color: white; }
@@ -87,13 +88,13 @@ QLabel#panel_title { font-weight: bold; }
 QFrame#separator { color: #c9d3e0; }
 QLabel#muted { color: #8a97a8; }
 QLabel#status_message { color: #8a97a8; }
-QLabel#state_badge { background: white; border: 1px solid #c9d3e0; padding: 4px 14px; }
-QPushButton { background: white; border: 1px solid #c9d3e0; padding: 5px 12px; }
+QLabel#state_badge { background: white; color: #1b2a41; border: 1px solid #c9d3e0; padding: 4px 14px; }
+QPushButton { background: white; color: #1b2a41; border: 1px solid #c9d3e0; padding: 5px 12px; }
 QPushButton:disabled { color: #a9b4c3; background: #f6f8fb; }
 QPushButton#step { text-align: left; padding: 6px 10px; }
 QPushButton#step:disabled QLabel { color: #a9b4c3; }
 QComboBox { background: white; color: #1b2a41; border: 1px solid #c9d3e0; padding: 1px 6px; }
-QTreeWidget { border: none; background: white; }
+QTreeWidget { border: none; background: white; color: #1b2a41; }
 QHeaderView::section { background: #f3f6fa; border: none; padding: 3px 6px; color: #5b6b82; }
 QProgressBar { border: 1px solid #c9d3e0; background: #eef2f7; max-height: 10px; }
 QProgressBar::chunk { background: #3aa6e0; }
