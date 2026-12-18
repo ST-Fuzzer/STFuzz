@@ -36,11 +36,9 @@ namespace packets_config_window {
 
 namespace {
 
-using style::kErrorLineColor;
 using style::kGutterColor;
 using style::kNumberColor;
 using style::MakeLabel;
-using style::SetInvalid;
 using style::Text;
 
 constexpr const char* kInstructionText =
@@ -164,116 +162,15 @@ void NumberedEdit::PaintLineNumbers(QPaintEvent* event) {
   }
 }
 
-struct PacketCheck {
+int CountPackets(const QString& text) {
   int packets = 0;
-  int error_line = -1;
-  QString error;
-};
-
-constexpr const char* kTxStartWord = "TX_start";
-constexpr const char* kTxHexDigits = "0123456789abcdefABCDEF";
-constexpr int kTxPrefixLength = 2;
-constexpr int kTxDigitsPerByte = 2;
-constexpr qsizetype kTxMinBytes = 2;
-constexpr qsizetype kTxMaxOptions = 4;
-constexpr qsizetype kTxBytesIndex = 1;
-constexpr qsizetype kTxFirstOptionIndex = 2;
-
-QString ByteProblem(const QString& token) {
-  if (token.isEmpty()) {
-    return Text("has an empty byte; separate bytes with commas, no spaces.");
-  }
-  if (!token.startsWith(Text("0x"), Qt::CaseInsensitive)) {
-    return Text("has a byte without the 0x prefix: ") + token;
-  }
-  const QString digits = token.mid(kTxPrefixLength);
-  const QString hex_digits = Text(kTxHexDigits);
-  for (const QChar character : digits) {
-    if (!hex_digits.contains(character)) {
-      return Text("has a byte that is not hexadecimal: ") + token;
-    }
-  }
-  if (digits.size() != kTxDigitsPerByte) {
-    return Text("has a byte that is not two hexadecimal digits: ") + token;
-  }
-  return {};
-}
-
-QString OptionProblem(const QString& option) {
-  bool ok = false;
-  static_cast<void>(option.toInt(&ok, kDecimalBase));
-  if (!ok) {
-    return Text("has a setting that is not a whole number: ") + option;
-  }
-  return {};
-}
-
-QString TestLineProblem(const QString& line) {
-  const QStringList parts =
-      line.simplified().split(QChar(u' '), Qt::SkipEmptyParts);
-  if (parts.isEmpty() ||
-      parts.at(0).compare(Text(kTxStartWord), Qt::CaseSensitive) != 0) {
-    return Text("must start with TX_start.");
-  }
-  if (parts.size() <= kTxBytesIndex) {
-    return Text("needs the bytes after TX_start, like 0x0C,0x01,0x08.");
-  }
-  const QStringList bytes = parts.at(kTxBytesIndex).split(QChar(u','));
-  if (bytes.size() < kTxMinBytes) {
-    return Text("needs the length and at least one header byte.");
-  }
-  for (const QString& byte : bytes) {
-    const QString error = ByteProblem(byte);
-    if (!error.isEmpty()) {
-      return error;
-    }
-  }
-  if (parts.size() - kTxFirstOptionIndex > kTxMaxOptions) {
-    return Text("has more than ") + QString::number(kTxMaxOptions) +
-           Text(" settings after the bytes.");
-  }
-  for (qsizetype i = kTxFirstOptionIndex; i < parts.size(); ++i) {
-    const QString error = OptionProblem(parts.at(i));
-    if (!error.isEmpty()) {
-      return error;
-    }
-  }
-  return {};
-}
-
-PacketCheck CheckPackets(const QString& text) {
-  PacketCheck result;
   const QStringList lines = text.split(QChar(u'\n'));
-  for (int i = 0; i < static_cast<int>(lines.size()); ++i) {
-    const QString line = lines.at(i).trimmed();
-    if (line.isEmpty()) {
-      continue;
-    }
-    ++result.packets;
-    if (result.error_line >= 0) {
-      continue;
-    }
-    const QString error = TestLineProblem(line);
-    if (!error.isEmpty()) {
-      result.error_line = i;
-      result.error =
-          Text("Packet ") + QString::number(i + 1) + Text(" ") + error;
+  for (const QString& line : lines) {
+    if (!line.trimmed().isEmpty()) {
+      ++packets;
     }
   }
-  return result;
-}
-
-void HighlightLine(QPlainTextEdit* edit, int line_index) {
-  QList<QTextEdit::ExtraSelection> selections;
-  if (line_index >= 0) {
-    QTextEdit::ExtraSelection selection;
-    selection.format.setBackground(QColor(Text(kErrorLineColor)));
-    selection.format.setProperty(QTextFormat::FullWidthSelection, true);
-    selection.cursor =
-        QTextCursor(edit->document()->findBlockByNumber(line_index));
-    selections.append(selection);
-  }
-  edit->setExtraSelections(selections);
+  return packets;
 }
 
 }  // namespace
@@ -283,7 +180,6 @@ PacketsConfigWindow::PacketsConfigWindow(QWidget* parent)
                    Text(style::PacketsConfigWindowSheet()), parent),
       packets_edit_(new NumberedEdit),
       count_label_(MakeLabel("0 packets", "field_label")),
-      error_label_(MakeLabel("", "error_label")),
       cancel_button_(new QPushButton(Text("Cancel"))),
       done_button_(new QPushButton(Text("Done"))) {
   setFixedWidth(kWindowWidth);
@@ -296,8 +192,6 @@ PacketsConfigWindow::PacketsConfigWindow(QWidget* parent)
 
   packets_edit_->setPlaceholderText(Text(kExampleText));
   packets_edit_->setMinimumHeight(kEditorHeight);
-  error_label_->setWordWrap(true);
-  error_label_->hide();
   done_button_->setProperty("primary", true);
   done_button_->setEnabled(false);
 
@@ -320,7 +214,6 @@ PacketsConfigWindow::PacketsConfigWindow(QWidget* parent)
   layout->addWidget(packets_edit_);
   layout->addWidget(count_label_);
   layout->addSpacing(kSectionGap);
-  layout->addWidget(error_label_);
   layout->addLayout(buttons);
 
   connect(packets_edit_, &QPlainTextEdit::textChanged, this,
@@ -338,15 +231,10 @@ void PacketsConfigWindow::SetPacketsText(const QString& text) {
 }
 
 void PacketsConfigWindow::OnTextChanged() {
-  const PacketCheck check = CheckPackets(packets_edit_->toPlainText());
-  const bool invalid = check.error_line >= 0;
-  count_label_->setText(QString::number(check.packets) +
-                        Text(check.packets == 1 ? " packet" : " packets"));
-  error_label_->setText(check.error);
-  error_label_->setVisible(invalid);
-  SetInvalid(packets_edit_, invalid);
-  HighlightLine(packets_edit_, check.error_line);
-  done_button_->setEnabled(!invalid && check.packets > 0);
+  const int packets = CountPackets(packets_edit_->toPlainText());
+  count_label_->setText(QString::number(packets) +
+                        Text(packets == 1 ? " packet" : " packets"));
+  done_button_->setEnabled(packets > 0);
   adjustSize();
 }
 
