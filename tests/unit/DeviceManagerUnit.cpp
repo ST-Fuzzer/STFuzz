@@ -153,7 +153,7 @@ class DeviceManagerTest : public ::testing::Test {
     DeviceManager::PortEntry entry;
     entry.handle = handle;
     entry.applied_baud = applied_baud;
-    target.open_ports_.emplace(port_name, std::move(entry));
+    target.open_ports_.emplace(port_name, entry);
   }
 
   [[nodiscard]] bool IsPortOpen(const std::string& port_name) const {
