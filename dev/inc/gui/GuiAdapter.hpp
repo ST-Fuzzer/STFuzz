@@ -47,6 +47,9 @@ class GuiAdapter : public QObject {
   void RunStatusChanged(const QString& state, const QString& message);
   void ControlsChanged(bool can_start, bool can_pause, bool can_resume,
                        bool can_stop);
+  void ProgressChanged(quint64 done, quint64 total);
+  void ResultsChanged(const main_window::Results& results);
+  void TestFinished(const QString& number, const QString& status);
 
  private:
   controller::MainController& controller_;

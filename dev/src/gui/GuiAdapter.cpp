@@ -99,6 +99,21 @@ GuiAdapter::GuiAdapter(controller::MainController& c, QObject* parent)
     emit ControlsChanged(start, pause, resume, stop);
   };
 
+  controller_.on_results = [this](const controller::ResultsInfo& in) {
+    main_window::Results results;
+    results.done = in.done;
+    results.responses = in.responses;
+    results.errors = in.errors;
+    results.timeouts = in.timeouts;
+    emit ProgressChanged(in.done, in.total);
+    emit ResultsChanged(results);
+  };
+
+  controller_.on_test = [this](const controller::TestInfo& in) {
+    emit TestFinished(QString::number(in.number),
+                      QString::fromStdString(in.status));
+  };
+
   QObject::connect(&poll_timer_, &QTimer::timeout, this,
                    [this] { controller_.Poll(); });
   poll_timer_.start(50);
@@ -111,6 +126,8 @@ GuiAdapter::~GuiAdapter() {
   controller_.on_device = nullptr;
   controller_.on_run_status = nullptr;
   controller_.on_controls = nullptr;
+  controller_.on_results = nullptr;
+  controller_.on_test = nullptr;
 }
 
 void GuiAdapter::RefreshPorts() { controller_.RefreshPorts(); }
@@ -156,6 +173,14 @@ void GuiAdapter::AttachMainWindow(main_window::MainWindow* window) const {
                    &MainWin::SetRunStatus);
   QObject::connect(this, &GuiAdapter::ControlsChanged, window,
                    &MainWin::SetCampaignControls);
+  QObject::connect(this, &GuiAdapter::ProgressChanged, window,
+                   &MainWin::SetProgress);
+  QObject::connect(this, &GuiAdapter::ResultsChanged, window,
+                   &MainWin::SetResults);
+  QObject::connect(this, &GuiAdapter::TestFinished, window,
+                   [window](const QString& number, const QString& status) {
+                     window->AppendTest(number, status);
+                   });
 }
 
 void GuiAdapter::AttachWindowController(
