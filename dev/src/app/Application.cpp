@@ -2,6 +2,7 @@
 
 #include <QtWidgets/qapplication.h>
 
+#include <array>
 #include <memory>
 
 #include "core/adaptor/injector/InjectorController.hpp"
@@ -9,6 +10,7 @@
 #include "core/device_manager/DeviceManager.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
+#include "core/feedback_manager/injector/InjectorFeedbackManager.hpp"
 #include "core/main_controller/MainController.hpp"
 #include "gui/GuiAdapter.hpp"
 #include "gui/MainWindow.hpp"
@@ -31,15 +33,18 @@ stfuzz::utils::ErrorCode Application::Initialize() {
 
   injector_ = std::make_unique<core::adaptor::injector::InjectorController>(
       config_, *link);
-  campaign_ = std::make_unique<core::campaign::CampaignManager>(*injector_);
+  feedback_ = std::make_unique<core::feedback_manager::InjectorFeedbackManager>(
+      *injector_, config_);
+  campaign_ =
+      std::make_unique<core::campaign::CampaignManager>(*injector_, *feedback_);
   return stfuzz::utils::ErrorCode::kOk;
 }
 
 stfuzz::utils::ErrorCode Application::Run() {
   int argc = 1;
-  char name[] = "stfuzz";
-  char* argv[] = {name, nullptr};
-  QApplication qt_app(argc, argv);
+  std::array<char, 7> name = {'s', 't', 'f', 'u', 'z', 'z', '\0'};
+  std::array<char*, 2> argv = {name.data(), nullptr};
+  QApplication qt_app(argc, argv.data());
 
   gui::main_window::MainWindow main_window;
   gui::window_controller::WindowController window_controller(&main_window);
@@ -60,7 +65,10 @@ stfuzz::utils::ErrorCode Application::Run() {
 }
 
 void Application::Shutdown() {
+  // Destroy in reverse order of creation: the campaign uses the feedback
+  // manager, which uses the injector.
   campaign_.reset();
+  feedback_.reset();
   injector_.reset();
   device_manager_.reset();
 }
