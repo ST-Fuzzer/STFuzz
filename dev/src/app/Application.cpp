@@ -49,6 +49,8 @@ stfuzz::utils::ErrorCode Application::Run() {
   adapter.AttachMainWindow(&main_window);
   adapter.AttachWindowController(&window_controller);
 
+  main_window.show();
+
   const stfuzz::utils::ErrorCode status = window_controller.OpenStartWindow();
   if (!stfuzz::utils::IsOk(status)) {
     return status;
