@@ -69,7 +69,6 @@ constexpr int kPercentMax = 100;
 constexpr int kHexBase = 16;
 constexpr int kHexDigits = 2;
 constexpr qsizetype kSummaryBytes = 8;
-constexpr unsigned int kMaxByte = 0xFF;
 
 enum class SaveChoice : std::uint8_t { kSave, kDontSave, kCancel };
 
@@ -190,45 +189,6 @@ void AddSteps(QTreeWidgetItem* test_item, const TestRecord& test) {
     }
     step_row->setExpanded(true);
   }
-}
-
-QByteArray PastedBytes(const QString& line) {
-  QByteArray bytes;
-  const QStringList tokens =
-      line.simplified().split(QChar(u' '), Qt::SkipEmptyParts);
-  if (tokens.size() < 2) {
-    return bytes;
-  }
-  const QStringList parts = tokens.at(1).split(QChar(u','), Qt::SkipEmptyParts);
-  for (const QString& part : parts) {
-    if (!part.startsWith(Text("0x"), Qt::CaseInsensitive)) {
-      continue;
-    }
-    bool ok = false;
-    const unsigned int value = part.mid(2).toUInt(&ok, kHexBase);
-    if (ok && value <= kMaxByte) {
-      bytes.append(static_cast<char>(value));
-    }
-  }
-  return bytes;
-}
-
-TestRecord TestFromPackets(const QString& packets_text) {
-  TestRecord test;
-  test.number = Text("1");
-  test.status = Text("Running");
-  const QStringList lines =
-      packets_text.split(QChar(u'\n'), Qt::SkipEmptyParts);
-  for (const QString& line : lines) {
-    if (line.trimmed().isEmpty()) {
-      continue;
-    }
-    TestStep step;
-    step.sent.bytes = PastedBytes(line);
-    step.show_response = false;
-    test.steps.append(step);
-  }
-  return test;
 }
 
 QPushButton* MakeButton(const char* text, bool enabled,
@@ -699,8 +659,6 @@ void MainWindow::SetCampaignControls(bool can_start, bool can_pause,
   ApplyStepEnabled(Step::kPacketsConfiguration);
   if (!was_active && campaign_active_) {
     OnCampaignStarted();
-  } else if (was_active && !campaign_active_) {
-    OnCampaignEnded();
   }
 }
 
@@ -864,22 +822,7 @@ void MainWindow::ResetPanels() {
 
 void MainWindow::SetPacketsText(const QString& text) { packets_text_ = text; }
 
-void MainWindow::OnCampaignStarted() {
-  if (packets_text_.isEmpty()) {
-    return;
-  }
-  ClearRunLog();
-  AppendTest(TestFromPackets(packets_text_));
-}
-
-void MainWindow::OnCampaignEnded() {
-  auto* tree = findChild<QTreeWidget*>(Text("run_tree"));
-  auto* badge = findChild<QLabel*>(Text("state_badge"));
-  if (tree == nullptr || badge == nullptr || tree->topLevelItemCount() == 0) {
-    return;
-  }
-  tree->topLevelItem(0)->setText(2, badge->text());
-}
+void MainWindow::OnCampaignStarted() { ClearRunLog(); }
 
 void MainWindow::OnRunItemExpanded(QTreeWidgetItem* item) {
   if (item == nullptr || item->parent() != nullptr || item->childCount() > 0) {

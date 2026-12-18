@@ -123,7 +123,7 @@ class MainWindow : public QMainWindow {
   void ResetPanels();
   void OnRunItemExpanded(QTreeWidgetItem* item);
   void OnCampaignStarted();
-  void OnCampaignEnded();
+
 
   std::vector<TestRecord> tests_;
   QString packets_text_;
