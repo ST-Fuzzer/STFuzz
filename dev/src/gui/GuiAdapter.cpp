@@ -185,6 +185,8 @@ void GuiAdapter::AttachDevicesWindow(devices_window::DevicesWindow* window) {
                    &DevicesWin::SetPorts);
   QObject::connect(this, &GuiAdapter::DeviceChanged, window,
                    &DevicesWin::SetDevice);
+  QObject::connect(this, &GuiAdapter::LogMessage, window,
+                   &DevicesWin::AppendLog);
   RefreshPorts();
 }
 
