@@ -2,6 +2,7 @@
 
 #include <QtWidgets/qapplication.h>
 
+#include <array>
 #include <memory>
 
 #include "core/adaptor/injector/InjectorController.hpp"
@@ -37,9 +38,9 @@ stfuzz::utils::ErrorCode Application::Initialize() {
 
 stfuzz::utils::ErrorCode Application::Run() {
   int argc = 1;
-  char name[] = "stfuzz";
-  char* argv[] = {name, nullptr};
-  QApplication qt_app(argc, argv);
+  std::array<char, 7> name = {'s', 't', 'f', 'u', 'z', 'z', '\0'};
+  std::array<char*, 2> argv = {name.data(), nullptr};
+  QApplication qt_app(argc, argv.data());
 
   gui::main_window::MainWindow main_window;
   gui::window_controller::WindowController window_controller(&main_window);
