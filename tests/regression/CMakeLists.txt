@@ -1,4 +1,12 @@
-add_executable(regression_test InjectorRegression.cpp)
+add_executable(regression_test
+  InjectorRegression.cpp
+  regression_harness/src/CorpusLoader.cpp
+  regression_harness/src/RegressionEvaluator.cpp
+)
+
+target_include_directories(regression_test PRIVATE
+  regression_harness/inc
+)
 
 target_link_libraries(regression_test PRIVATE
   GTest::gtest_main
