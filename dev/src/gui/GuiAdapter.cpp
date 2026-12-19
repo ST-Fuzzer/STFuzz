@@ -217,7 +217,10 @@ main_window::TestStep StepFromFrame(
     const std::string& frame,
     const std::unordered_map<std::string, std::string>& feedback) {
   main_window::TestStep step;
-  ParseBytes(frame, step.sent.bytes);
+  if (!ParseBytes(frame, step.sent.bytes)) {
+    step.sent.bytes.clear();
+    step.sent.raw = QString::fromStdString(frame);
+  }
   const std::map<std::string, std::string> ordered(feedback.begin(),
                                                    feedback.end());
   for (const auto& [key, value] : ordered) {
