@@ -193,12 +193,16 @@ main_window::TestStep StepFromFrame(
                                                    feedback.end());
   for (const auto& [key, value] : ordered) {
     unsigned int result = 0;
-    if (!step.has_response && key == "fb_result" &&
-        ParseDecimalByte(value, result)) {
-      step.response.bytes = QByteArray(1, static_cast<char>(result));
-      step.response.decimal = QString::number(result);
-      step.has_response = true;
-      continue;
+    if (key == "fb_result" && ParseDecimalByte(value, result)) {
+      const QByteArray single(1, static_cast<char>(result));
+      if (!step.has_response) {
+        step.response.bytes = single;
+        step.has_response = true;
+      }
+      if (step.response.bytes == single) {
+        step.response.decimal = QString::number(result);
+        continue;
+      }
     }
     QByteArray bytes;
     if (!step.has_response && ParseBytes(value, bytes)) {

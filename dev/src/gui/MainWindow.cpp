@@ -287,7 +287,12 @@ void AddPacket(QTreeWidgetItem* parent, const QString& title,
   if (packet.bytes.isEmpty()) {
     return;
   }
-  AddRow(row, Text("Bytes: ") + HexText(packet.bytes, packet.bytes.size()));
+  QString bytes_text =
+      Text("Bytes: ") + HexText(packet.bytes, packet.bytes.size());
+  if (!packet.decimal.isEmpty()) {
+    bytes_text += Text(" (") + packet.decimal + Text(")");
+  }
+  AddRow(row, bytes_text);
   const QList<PacketLayer> layers =
       packet.layers.isEmpty() ? MacLayers(packet.bytes) : packet.layers;
   for (const PacketLayer& layer : layers) {
