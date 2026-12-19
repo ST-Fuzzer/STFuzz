@@ -26,6 +26,7 @@ ErrorCode CampaignManager::Start(std::vector<std::string> frames) {
     stats_ = {frames.size(), 0, 0};
     old = std::move(worker_);
   }
+  // The previous worker has already ended its run. Join it outside the lock.
   if (old.joinable()) {
     old.join();
   }
@@ -63,6 +64,7 @@ ErrorCode CampaignManager::Stop() {
     }
     old = std::move(worker_);
   }
+  // Wake a paused worker so it sees the stop request.
   cv_.notify_all();
   if (old.joinable()) {
     old.join();
@@ -82,6 +84,7 @@ CampaignStats CampaignManager::Stats() const {
 
 void CampaignManager::Run(std::vector<std::string> frames) {
   for (std::string& frame : frames) {
+    // Block while paused, then bail out if stopped.
     {
       std::unique_lock<std::mutex> lock(mutex_);
       cv_.wait(lock, [this] { return state_ != CampaignState::kPaused; });
@@ -90,6 +93,7 @@ void CampaignManager::Run(std::vector<std::string> frames) {
       }
     }
 
+    // Send without holding the lock so Pause() and Stop() stay responsive.
     adaptor::AdaptorMessage message;
     message.data = std::move(frame);
     const ErrorCode code = adaptor_.Send(message);
@@ -100,6 +104,7 @@ void CampaignManager::Run(std::vector<std::string> frames) {
       continue;
     }
     ++stats_.failed;
+    // These errors mean the device is gone, so further sends cannot succeed.
     if (code == ErrorCode::kWriteFailed || code == ErrorCode::kPortNotOpen ||
         code == ErrorCode::kRoleNotAssigned) {
       state_ = CampaignState::kFailed;

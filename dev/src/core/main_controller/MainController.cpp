@@ -1,4 +1,3 @@
-
 #include "core/main_controller/MainController.hpp"
 
 #include <set>
@@ -17,6 +16,7 @@ namespace cmp = core::campaign;
 using dm::DeviceRole;
 using utils::ErrorCode;
 
+/** @brief Returns the status text shown to the GUI for @p state. */
 std::string StateText(cmp::CampaignState state) {
   switch (state) {
     case cmp::CampaignState::kRunning:
@@ -35,6 +35,7 @@ std::string StateText(cmp::CampaignState state) {
   return "Not started";
 }
 
+/** @brief Returns @p s without leading and trailing whitespace. */
 std::string Trim(const std::string& s) {
   const size_t first = s.find_first_not_of(" \t\r\n");
   if (first == std::string::npos) {
@@ -44,6 +45,7 @@ std::string Trim(const std::string& s) {
   return s.substr(first, last - first + 1);
 }
 
+/** @brief Returns true if @p text has at least one non-blank line. */
 bool HasPackets(const std::string& text) {
   std::istringstream lines(text);
   std::string line;
@@ -67,6 +69,7 @@ MainController::MainController(dm::DeviceManager& devices,
        {DeviceRole::kInjector, DeviceRole::kDut, DeviceRole::kSniffer}) {
     infos_[role].role = role;
   }
+  // The sniffer is optional.
   infos_[DeviceRole::kSniffer].link = LinkState::kNotUsed;
 }
 
@@ -107,6 +110,7 @@ void MainController::RefreshPorts() {
     ports.push_back(port);
   }
 
+  // Drop slots whose port was unplugged.
   for (const auto& entry : infos_) {
     if (!entry.second.port.empty() && present.count(entry.second.port) == 0) {
       Remove(entry.first);
@@ -131,6 +135,7 @@ void MainController::Connect(DeviceRole role, const std::string& port,
     code = devices_.OpenPort(port);
   }
   if (!utils::IsOk(code)) {
+    // Roll back the role so a failed connect leaves no half-assigned port.
     if (role_assigned) {
       static_cast<void>(devices_.SetRole(port, DeviceRole::kNone));
     }
@@ -175,6 +180,7 @@ void MainController::StartCampaign() {
     return;
   }
 
+  // One frame per non-blank line.
   std::vector<std::string> frames;
   std::istringstream lines(packets_text_);
   std::string line;

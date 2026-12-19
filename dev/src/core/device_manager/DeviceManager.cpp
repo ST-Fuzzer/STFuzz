@@ -48,6 +48,7 @@ constexpr DWORD kDriverBufferSize = 4096;
 #endif
 constexpr std::size_t kReadChunkSize = 1024;
 
+/** @brief Reads the decimal `baud_rate` entry of @p config. */
 utils::ErrorCode ResolveBaudRate(const DeviceManager::ConfigMap& config,
                                  uint32_t* baud_rate) {
   if (baud_rate == nullptr) {
@@ -72,6 +73,7 @@ utils::ErrorCode ResolveBaudRate(const DeviceManager::ConfigMap& config,
   return utils::ErrorCode::kOk;
 }
 
+/** @brief Reads the hexadecimal `vendor_id` entry of @p config. */
 utils::ErrorCode ResolveVendorId(const DeviceManager::ConfigMap& config,
                                  uint16_t* vendor_id) {
   if (vendor_id == nullptr) {
@@ -85,6 +87,7 @@ utils::ErrorCode ResolveVendorId(const DeviceManager::ConfigMap& config,
     return status;
   }
 
+  // Accept an optional 0x prefix. from_chars does not parse it.
   std::string_view view = vendor_str;
   if (view.rfind("0x", 0) == 0 || view.rfind("0X", 0) == 0) {
     view.remove_prefix(2);
@@ -108,6 +111,8 @@ utils::ErrorCode ResolveVendorId(const DeviceManager::ConfigMap& config,
 }
 
 #ifdef _WIN32
+/** @brief Extracts the vendor ID from a hardware ID such as `USB\VID_0483&...`.
+ */
 utils::ErrorCode ParseVendorId(uint16_t* vendor_id,
                                const std::string& hardware_id) {
   const std::size_t position = hardware_id.find("VID_");
@@ -126,6 +131,7 @@ utils::ErrorCode ParseVendorId(uint16_t* vendor_id,
   return utils::ErrorCode::kOk;
 }
 
+/** @brief Reads a string registry property of a device. Empty on failure. */
 std::string GetDeviceProperty(HDEVINFO device_info,
                               SP_DEVINFO_DATA* device_data, DWORD property) {
   std::array<char, 256> buffer{};
@@ -138,6 +144,8 @@ std::string GetDeviceProperty(HDEVINFO device_info,
   return {buffer.data()};
 }
 
+/** @brief Removes the trailing ` (COMx)` that Windows adds to friendly names.
+ */
 std::string StripPortSuffix(std::string name) {
   const std::size_t pos = name.rfind(" (COM");
   if (pos != std::string::npos && !name.empty() && name.back() == ')') {
@@ -146,6 +154,7 @@ std::string StripPortSuffix(std::string name) {
   return name;
 }
 
+/** @brief Reads the port name (e.g. `COM3`) of a device. Empty on failure. */
 std::string GetPortName(HDEVINFO device_info, SP_DEVINFO_DATA* device_data) {
   const HKEY key = SetupDiOpenDevRegKey(
       device_info, device_data, DICS_FLAG_GLOBAL, 0, DIREG_DEV, KEY_READ);
@@ -166,6 +175,7 @@ std::string GetPortName(HDEVINFO device_info, SP_DEVINFO_DATA* device_data) {
   return {name.data()};
 }
 
+/** @brief Lists the present COM ports, marking those matching the vendor ID. */
 utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices,
                                  uint16_t expected_vendor_id) {
   GUID ports_guid{};
@@ -187,6 +197,7 @@ utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices,
        SetupDiEnumDeviceInfo(device_info, index, &device_data) != 0; ++index) {
     DeviceState device;
     device.port_name = GetPortName(device_info, &device_data);
+    // Skip parallel ports and other non-COM entries of the Ports class.
     if (device.port_name.rfind("COM", 0) != 0) {
       continue;
     }
@@ -215,6 +226,7 @@ utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices,
   return utils::ErrorCode::kOk;
 }
 
+/** @brief Sets 8N1, no flow control, the baud rate and timeouts on a port. */
 utils::ErrorCode ConfigurePort(void* handle_ptr, uint32_t baud_rate) {
   auto* const handle = static_cast<HANDLE>(handle_ptr);
   DCB dcb{};
@@ -238,6 +250,7 @@ utils::ErrorCode ConfigurePort(void* handle_ptr, uint32_t baud_rate) {
     return utils::ErrorCode::kPortConfigFailed;
   }
 
+  // A read returns once data arrives, or after kReadTotalTimeoutMs.
   COMMTIMEOUTS timeouts{};
   timeouts.ReadIntervalTimeout = MAXDWORD;
   timeouts.ReadTotalTimeoutMultiplier = MAXDWORD;
@@ -255,6 +268,7 @@ utils::ErrorCode ConfigurePort(void* handle_ptr, uint32_t baud_rate) {
 #else
 namespace fs = std::filesystem;
 
+// The handle is the descriptor plus one, so descriptor 0 is not a null handle.
 void* ToHandle(int fd) {
   // NOLINTBEGIN(performance-no-int-to-ptr)
   return reinterpret_cast<void*>(static_cast<std::intptr_t>(fd) + 1);
@@ -265,6 +279,7 @@ int ToFd(void* handle) {
   return static_cast<int>(reinterpret_cast<std::intptr_t>(handle) - 1);
 }
 
+/** @brief Maps a numeric baud rate to its termios constant. */
 utils::ErrorCode MapBaudRate(uint32_t baud, speed_t* speed) {
   struct Entry {
     uint32_t rate;
@@ -297,6 +312,7 @@ utils::ErrorCode MapBaudRate(uint32_t baud, speed_t* speed) {
   return utils::ErrorCode::kOk;
 }
 
+/** @brief Reads the first line of a file with trailing blanks removed. */
 std::string ReadFirstLine(const fs::path& path) {
   std::ifstream file(path);
   std::string line;
@@ -307,6 +323,7 @@ std::string ReadFirstLine(const fs::path& path) {
   return line;
 }
 
+/** @brief Walks up from @p start to the USB device directory (has idVendor). */
 bool FindUsbDeviceDir(const fs::path& start, fs::path* usb_dir) {
   std::error_code ec;
   fs::path current = fs::canonical(start, ec);
@@ -323,6 +340,7 @@ bool FindUsbDeviceDir(const fs::path& start, fs::path* usb_dir) {
   return false;
 }
 
+/** @brief Parses up to four hexadecimal digits. */
 bool ParseHex16(const std::string& text, uint16_t* value) {
   uint32_t raw = 0;
   const char* const begin = text.data();
@@ -336,6 +354,8 @@ bool ParseHex16(const std::string& text, uint16_t* value) {
   return true;
 }
 
+/** @brief Lists the ttyUSB and ttyACM ports, marking those matching the vendor
+ * ID. */
 utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices,
                                  uint16_t expected_vendor_id) {
   std::error_code ec;
@@ -371,6 +391,7 @@ utils::ErrorCode ListSerialPorts(std::vector<DeviceState>* devices,
   return utils::ErrorCode::kOk;
 }
 
+/** @brief Sets raw 8N1, no flow control, the baud rate and read timeout. */
 utils::ErrorCode ConfigurePort(void* handle, uint32_t baud_rate) {
   const int fd = ToFd(handle);
   speed_t speed = B0;
@@ -386,6 +407,7 @@ utils::ErrorCode ConfigurePort(void* handle, uint32_t baud_rate) {
   cfmakeraw(&tty);
   tty.c_cflag |= (CLOCAL | CREAD);
   tty.c_cflag &= ~(CSTOPB | CRTSCTS);
+  // A read returns once data arrives, or after VTIME tenths of a second.
   tty.c_cc[VMIN] = 0;
   tty.c_cc[VTIME] = 10;
   if (cfsetispeed(&tty, speed) != 0 || cfsetospeed(&tty, speed) != 0 ||
@@ -400,6 +422,7 @@ utils::ErrorCode ConfigurePort(void* handle, uint32_t baud_rate) {
 }
 #endif
 
+/** @brief Creates the serial link for @p role, or null if it has none yet. */
 std::unique_ptr<ISerialLink> CreateSerialLink(DeviceRole role) {
   switch (role) {
     case DeviceRole::kInjector:
@@ -423,7 +446,6 @@ DeviceManager::~DeviceManager() {
 }
 
 void DeviceManager::ReleasePort(PortEntry* entry) {
-  entry->link.reset();
   if (entry->handle != nullptr) {
 #ifdef _WIN32
     CloseHandle(static_cast<HANDLE>(entry->handle));
@@ -441,6 +463,7 @@ utils::ErrorCode DeviceManager::SendFrame(void* handle_ptr,
     return utils::ErrorCode::kInvalidArgument;
   }
 
+  // A write may be partial, so loop until the whole frame is out.
 #ifdef _WIN32
   auto* const handle = static_cast<HANDLE>(handle_ptr);
   std::size_t total_written = 0;
@@ -480,6 +503,8 @@ utils::ErrorCode DeviceManager::ReceiveFrame(void* handle_ptr,
 
   frame->clear();
   std::array<char, kReadChunkSize> buffer{};
+  // Keep reading while chunks come back full. A short read means the data
+  // is exhausted.
 #ifdef _WIN32
   auto* const handle = static_cast<HANDLE>(handle_ptr);
   for (;;) {
@@ -523,6 +548,8 @@ utils::ErrorCode DeviceManager::ReceiveFrame(void* handle_ptr,
 
 void DeviceManager::NotifySubscribers(DeviceEvent event,
                                       const DeviceState& device) {
+  // Iterate over a copy, and re-check membership, so a subscriber may
+  // unsubscribe from inside its callback.
   const std::vector<IDeviceSubscriber*> snapshot = subscribers_;
   for (IDeviceSubscriber* subscriber : snapshot) {
     if (std::find(subscribers_.begin(), subscribers_.end(), subscriber) !=
@@ -562,6 +589,7 @@ utils::ErrorCode DeviceManager::ScanPorts(const ConfigMap& config) {
     UpdateDevice(device);
   }
 
+  // Devices missing from the scan were unplugged.
   for (auto& entry : devices_) {
     DeviceState& device = entry.second;
     const bool present = std::any_of(found.begin(), found.end(),
@@ -586,6 +614,7 @@ void DeviceManager::UpdateDevice(const DeviceState& found) {
     return;
   }
 
+  // Notify only when something changed, so repeated scans stay quiet.
   DeviceState& device = existing->second;
   if (device.device_name == found.device_name &&
       device.supported == found.supported &&
@@ -645,6 +674,7 @@ utils::ErrorCode DeviceManager::SetRole(const std::string& port_name,
     return utils::ErrorCode::kDeviceNotSupported;
   }
 
+  // A role has one holder, so take it from the previous one.
   if (role != DeviceRole::kNone) {
     for (auto& entry : devices_) {
       if (entry.first != port_name && entry.second.role == role) {
@@ -702,6 +732,7 @@ utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name) {
   }
 
 #ifdef _WIN32
+  // The \\.\ prefix is required for COM ports above COM9.
   const std::string path = R"(\\.\)" + port_name;
   const HANDLE handle = CreateFileA(path.c_str(), GENERIC_READ | GENERIC_WRITE,
                                     0, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -709,6 +740,8 @@ utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name) {
     return utils::ErrorCode::kPortOpenFailed;
   }
 #else
+  // Open non-blocking so open() cannot hang on modem lines, then switch to
+  // blocking reads and take exclusive access.
   const int fd = open(port_name.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
   if (fd < 0) {
     return utils::ErrorCode::kPortOpenFailed;
@@ -735,7 +768,7 @@ utils::ErrorCode DeviceManager::OpenPort(const std::string& port_name) {
     entry.applied_baud = rate;
     link->second->Attach(handle);
   }
-  open_ports_.emplace(port_name, std::move(entry));
+  open_ports_.emplace(port_name, entry);
   return utils::ErrorCode::kOk;
 }
 
