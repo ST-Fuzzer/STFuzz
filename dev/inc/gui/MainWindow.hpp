@@ -58,6 +58,7 @@ struct TestStep {
   PacketView response;
   bool has_response = false;
   bool show_response = true;
+  QList<QString> response_lines;
 };
 
 struct TestRecord {

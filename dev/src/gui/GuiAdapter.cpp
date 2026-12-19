@@ -107,7 +107,7 @@ GuiAdapter::GuiAdapter(controller::MainController& c, QObject* parent)
   };
 
   controller_.on_test = [this](const controller::TestInfo& in) {
-    OnFrameFinished(in.number, in.status);
+    OnFrameFinished(in.number, in.status, in.frame, in.feedback);
   };
 
   QObject::connect(&poll_timer_, &QTimer::timeout, this,
@@ -132,6 +132,52 @@ constexpr int kRankResponse = 0;
 constexpr int kRankTimeout = 1;
 constexpr int kRankError = 2;
 constexpr int kRankSendFailed = 3;
+constexpr int kHexBase = 16;
+constexpr unsigned int kMaxByte = 0xFF;
+
+bool ParseBytes(const std::string& text, QByteArray& bytes) {
+  QString flat = QString::fromStdString(text);
+  flat.replace(QChar(u','), QChar(u' '));
+  const QStringList tokens =
+      flat.simplified().split(QChar(u' '), Qt::SkipEmptyParts);
+  bytes.clear();
+  for (qsizetype i = 0; i < tokens.size(); ++i) {
+    bool ok = false;
+    unsigned int value = 0;
+    if (tokens.at(i).startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) {
+      value = tokens.at(i).mid(2).toUInt(&ok, kHexBase);
+    }
+    if (ok && value <= kMaxByte) {
+      bytes.append(static_cast<char>(value));
+    } else if (i != 0) {
+      return false;
+    }
+  }
+  return !bytes.isEmpty();
+}
+
+main_window::TestStep StepFromFrame(
+    const std::string& frame,
+    const std::unordered_map<std::string, std::string>& feedback) {
+  main_window::TestStep step;
+  ParseBytes(frame, step.sent.bytes);
+  const std::map<std::string, std::string> ordered(feedback.begin(),
+                                                   feedback.end());
+  for (const auto& [key, value] : ordered) {
+    QByteArray bytes;
+    if (!step.has_response && ParseBytes(value, bytes)) {
+      step.response.bytes = bytes;
+      step.has_response = true;
+    } else {
+      const QString text = QString::fromStdString(value);
+      step.response_lines.append(key == "fb_result"
+                                     ? text
+                                     : QString::fromStdString(key) +
+                                           QStringLiteral(": ") + text);
+    }
+  }
+  return step;
+}
 
 int StatusRank(const std::string& status) {
   if (status == "Send failed") {
@@ -148,16 +194,19 @@ int StatusRank(const std::string& status) {
 
 }  // namespace
 
-void GuiAdapter::OnFrameFinished(std::uint64_t number,
-                                 const std::string& status) {
+void GuiAdapter::OnFrameFinished(
+    std::uint64_t number, const std::string& status, const std::string& frame,
+    const std::unordered_map<std::string, std::string>& feedback) {
   if (number == 1) {
     steps_in_test_ = 0;
     worst_status_.clear();
     test_counts_ = main_window::Results{};
+    current_test_ = main_window::TestRecord{};
   }
   if (steps_in_test_ == 0 || StatusRank(status) > StatusRank(worst_status_)) {
     worst_status_ = status;
   }
+  current_test_.steps.append(StepFromFrame(frame, feedback));
   ++steps_in_test_;
   if (steps_in_test_ < frames_per_test_) {
     return;
@@ -171,9 +220,11 @@ void GuiAdapter::OnFrameFinished(std::uint64_t number,
   } else {
     ++test_counts_.responses;
   }
-  emit TestFinished(QString::number(test_counts_.done),
-                    QString::fromStdString(worst_status_));
+  current_test_.number = QString::number(test_counts_.done);
+  current_test_.status = QString::fromStdString(worst_status_);
+  emit TestFinished(current_test_);
   emit ResultsChanged(test_counts_);
+  current_test_ = main_window::TestRecord{};
   steps_in_test_ = 0;
   worst_status_.clear();
 }
@@ -233,8 +284,8 @@ void GuiAdapter::AttachMainWindow(main_window::MainWindow* window) const {
   QObject::connect(this, &GuiAdapter::ResultsChanged, window,
                    &MainWin::SetResults);
   QObject::connect(this, &GuiAdapter::TestFinished, window,
-                   [window](const QString& number, const QString& status) {
-                     window->AppendTest(number, status);
+                   [window](const main_window::TestRecord& test) {
+                     window->AppendTest(test);
                    });
   QObject::connect(
       this, &GuiAdapter::LogMessage, window, [window](const QString& message) {

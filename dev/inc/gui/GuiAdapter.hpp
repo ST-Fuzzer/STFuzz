@@ -49,12 +49,15 @@ class GuiAdapter : public QObject {
                        bool can_stop);
   void ProgressChanged(quint64 done, quint64 total);
   void ResultsChanged(const main_window::Results& results);
-  void TestFinished(const QString& number, const QString& status);
+  void TestFinished(const main_window::TestRecord& test);
 
  private:
   controller::MainController& controller_;
   QTimer poll_timer_;
-  void OnFrameFinished(std::uint64_t number, const std::string& status);
+  void OnFrameFinished(
+      std::uint64_t number, const std::string& status, const std::string& frame,
+      const std::unordered_map<std::string, std::string>& feedback);
+  main_window::TestRecord current_test_;
   std::uint64_t frames_per_test_ = 1;
   std::uint64_t steps_in_test_ = 0;
   std::string worst_status_;
