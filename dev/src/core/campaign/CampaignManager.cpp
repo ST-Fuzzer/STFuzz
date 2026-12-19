@@ -97,7 +97,7 @@ std::vector<TestResult> CampaignManager::TakeResults() {
   taken.swap(results_);
   return taken;
 }
-
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void CampaignManager::Run(std::vector<std::string> frames) {
   uint64_t number = 0;
   // Old input is discarded at the start and after a test without feedback.
