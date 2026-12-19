@@ -30,7 +30,8 @@ utils::ErrorCode InjectorStm32WbSerialLink::Send(DeviceRole role,
     return utils::ErrorCode::kPortNotOpen;
   }
 
-  const utils::ErrorCode result = DeviceManager::SendFrame(handle_, frame + "\r");
+  const utils::ErrorCode result =
+      DeviceManager::SendFrame(handle_, frame + "\r");
   if (!utils::IsOk(result)) {
     return result;
   }
