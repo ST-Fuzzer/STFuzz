@@ -5,4 +5,8 @@ add_library(stfuzz_campaign STATIC
   CampaignManager.cpp
 )
 target_include_directories(stfuzz_campaign PUBLIC ${STFUZZ_INC})
-target_link_libraries(stfuzz_campaign PUBLIC stfuzz_adaptor Threads::Threads)
+target_link_libraries(stfuzz_campaign PUBLIC
+  stfuzz_adaptor
+  stfuzz_feedback_manager
+  Threads::Threads
+)

@@ -27,6 +27,9 @@ class InjectorController final : public IAdaptor,
   [[nodiscard]] stfuzz::utils::ErrorCode Send(
       const AdaptorMessage& message) override;
 
+  [[nodiscard]] stfuzz::utils::ErrorCode Receive(
+      AdaptorMessage& message) override;
+
   void Update(device_manager::FrameDirection direction,
               device_manager::DeviceRole role,
               const std::string& frame) override;

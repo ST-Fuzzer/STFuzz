@@ -18,6 +18,7 @@
 #include <QtWidgets/qabstractbutton.h>
 #include <QtWidgets/qapplication.h>
 #include <QtWidgets/qlabel.h>
+#include <QtWidgets/qplaintextedit.h>
 
 #include <array>
 #include <atomic>
@@ -34,6 +35,7 @@
 
 #include "core/adaptor/injector/InjectorConfig.hpp"
 #include "core/adaptor/injector/InjectorController.hpp"
+#include "core/feedback_manager/FeedbackManagerInterface.hpp"
 #include "core/campaign/CampaignManager.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
@@ -300,6 +302,17 @@ bool WaitForLabelText(QLabel* label, const QString& expected,
       [label, &expected] { return label->text() == expected; }, timeout);
 }
 
+class FakeFeedbackManager final
+    : public stfuzz::core::feedback_manager::IFeedbackManager {
+ public:
+  [[nodiscard]] stfuzz::utils::ErrorCode Collect(
+      stfuzz::core::feedback_manager::FeedbackMap& out) override {
+    out.clear();
+    out["fb_result"] = "OK";
+    return stfuzz::utils::ErrorCode::kOk;
+  }
+};
+
 class GuiAdapterIntTest : public ::testing::Test {
  protected:
   GuiAdapterIntTest() : config_(Device::kStm32wb55, Protocol::kIeee802154) {}
@@ -314,7 +327,7 @@ class GuiAdapterIntTest : public ::testing::Test {
     ASSERT_NE(link, nullptr);
 
     adaptor_ = std::make_unique<InjectorController>(config_, *link);
-    campaign_ = std::make_unique<cmp::CampaignManager>(*adaptor_);
+    campaign_ = std::make_unique<cmp::CampaignManager>(*adaptor_, feedback_);
     controller_ =
         std::make_unique<ctrl::MainController>(devices_, *campaign_, config_);
     main_window_ = std::make_unique<mw::MainWindow>();
@@ -363,12 +376,14 @@ class GuiAdapterIntTest : public ::testing::Test {
 
   void ExpectCampaignControls(bool can_start, bool can_pause, bool can_resume,
                               bool can_stop, const char* state_name) {
-    const std::array<std::pair<const char*, bool>, 4> expected = {{
-        {"Start", can_start},
-        {"Pause", can_pause},
-        {"Resume", can_resume},
-        {"Stop", can_stop},
-    }};
+    const std::array<std::pair<const char*, bool>, 4> expected = {
+        {
+            {"Start", can_start},
+            {"Pause", can_pause},
+            {"Resume", can_resume},
+            {"Stop", can_stop},
+        },
+    };
     for (const auto& [label, is_enabled] : expected) {
       QAbstractButton* btn =
           FindButtonByText(main_window_.get(), QString::fromUtf8(label));
@@ -445,6 +460,7 @@ class GuiAdapterIntTest : public ::testing::Test {
   InjectorConfig config_;
   DeviceManager devices_;
   std::unique_ptr<InjectorController> adaptor_;
+  FakeFeedbackManager feedback_;
   std::unique_ptr<cmp::CampaignManager> campaign_;
   std::unique_ptr<ctrl::MainController> controller_;
   std::unique_ptr<mw::MainWindow> main_window_;
@@ -513,6 +529,9 @@ TEST_F(GuiAdapterIntTest,
   dw::DevicesWindow* devices_window = OpenAttachedDevicesWindow();
   ASSERT_NE(devices_window, nullptr);
 
+  auto* log_edit = devices_window->findChild<QPlainTextEdit*>();
+  ASSERT_NE(log_edit, nullptr);
+
   SeedOpenTempPort("COM10", true, "STM32WB55 Injector");
   SeedOpenTempPort("COM11", false, "STM32WB55 DUT");
   SeedOpenTempPort("COM12", false, "STM32WB55 Sniffer");
@@ -560,6 +579,11 @@ TEST_F(GuiAdapterIntTest,
       FindDeviceInWindow(*devices_window, dw::DeviceRole::kInjector, gui_info));
   EXPECT_EQ(gui_info.link, dw::LinkState::kNotConnected);
   EXPECT_TRUE(gui_info.port.isEmpty());
+
+  EXPECT_FALSE(log_edit->toPlainText().isEmpty());
+  emit adapter_->LogMessage(QStringLiteral("test log message"));
+  EXPECT_TRUE(
+      log_edit->toPlainText().contains(QStringLiteral("test log message")));
 }
 
 /**
@@ -590,6 +614,14 @@ TEST_F(GuiAdapterIntTest, RefreshPortsRequestedPropagatesUnpluggedDevicesToUi) {
                                         QStringLiteral("COM04"), kDefaultBaud,
                                         QStringLiteral("ZigBee"));
 
+  dw::DeviceInfo gui_info;
+  ASSERT_TRUE(
+      FindDeviceInWindow(*devices_window, dw::DeviceRole::kInjector, gui_info));
+  ASSERT_EQ(gui_info.link, dw::LinkState::kConnected);
+  ASSERT_TRUE(
+      FindDeviceInWindow(*devices_window, dw::DeviceRole::kDut, gui_info));
+  ASSERT_EQ(gui_info.link, dw::LinkState::kConnected);
+
   int ports_changed_count = 0;
   QObject::connect(adapter_.get(), &GuiAdapter::PortsChanged, adapter_.get(),
                    [&](const QList<dw::PortInfo>&) { ++ports_changed_count; });
@@ -598,7 +630,6 @@ TEST_F(GuiAdapterIntTest, RefreshPortsRequestedPropagatesUnpluggedDevicesToUi) {
 
   EXPECT_EQ(ports_changed_count, 1);
 
-  dw::DeviceInfo gui_info;
   ASSERT_TRUE(
       FindDeviceInWindow(*devices_window, dw::DeviceRole::kInjector, gui_info));
   EXPECT_EQ(gui_info.link, dw::LinkState::kNotConnected);
@@ -802,7 +833,7 @@ TEST_F(GuiAdapterIntTest,
   ASSERT_NE(start_btn, nullptr);
 
   EXPECT_TRUE(WaitForCondition([state_badge, start_btn] {
-    return state_badge->text() != QStringLiteral("Running") &&
+    return state_badge->text() == QStringLiteral("Stopped") &&
            !start_btn->isEnabled();
   }));
   ExpectCampaignControls(false, false, false, false, "AfterRemove");
@@ -862,7 +893,7 @@ TEST_F(GuiAdapterIntTest,
   EXPECT_EQ(gui_info.link, dw::LinkState::kNotUsed);
 
   EXPECT_TRUE(WaitForCondition([state_badge] {
-    return state_badge->text() != QStringLiteral("Running");
+    return state_badge->text() == QStringLiteral("Stopped");
   }));
   ExpectCampaignControls(false, false, false, false, "ExitRun");
 }

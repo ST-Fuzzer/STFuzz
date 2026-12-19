@@ -1,4 +1,3 @@
-
 #include "core/main_controller/MainController.hpp"
 
 #include <set>
@@ -17,6 +16,7 @@ namespace cmp = core::campaign;
 using dm::DeviceRole;
 using utils::ErrorCode;
 
+/** @brief Returns the status text shown to the GUI for @p state. */
 std::string StateText(cmp::CampaignState state) {
   switch (state) {
     case cmp::CampaignState::kRunning:
@@ -35,6 +35,22 @@ std::string StateText(cmp::CampaignState state) {
   return "Not started";
 }
 
+/** @brief Returns the status text shown to the GUI for @p status. */
+std::string StatusText(cmp::TestStatus status) {
+  switch (status) {
+    case cmp::TestStatus::kResponse:
+      return "Response";
+    case cmp::TestStatus::kTimeout:
+      return "Timeout";
+    case cmp::TestStatus::kError:
+      return "Error";
+    case cmp::TestStatus::kSendFailed:
+      break;
+  }
+  return "Send failed";
+}
+
+/** @brief Returns @p s without leading and trailing whitespace. */
 std::string Trim(const std::string& s) {
   const size_t first = s.find_first_not_of(" \t\r\n");
   if (first == std::string::npos) {
@@ -44,6 +60,7 @@ std::string Trim(const std::string& s) {
   return s.substr(first, last - first + 1);
 }
 
+/** @brief Returns true if @p text has at least one non-blank line. */
 bool HasPackets(const std::string& text) {
   std::istringstream lines(text);
   std::string line;
@@ -67,6 +84,7 @@ MainController::MainController(dm::DeviceManager& devices,
        {DeviceRole::kInjector, DeviceRole::kDut, DeviceRole::kSniffer}) {
     infos_[role].role = role;
   }
+  // The sniffer is optional.
   infos_[DeviceRole::kSniffer].link = LinkState::kNotUsed;
 }
 
@@ -107,6 +125,7 @@ void MainController::RefreshPorts() {
     ports.push_back(port);
   }
 
+  // Drop slots whose port was unplugged.
   for (const auto& entry : infos_) {
     if (!entry.second.port.empty() && present.count(entry.second.port) == 0) {
       Remove(entry.first);
@@ -131,6 +150,7 @@ void MainController::Connect(DeviceRole role, const std::string& port,
     code = devices_.OpenPort(port);
   }
   if (!utils::IsOk(code)) {
+    // Roll back the role so a failed connect leaves no half-assigned port.
     if (role_assigned) {
       static_cast<void>(devices_.SetRole(port, DeviceRole::kNone));
     }
@@ -175,6 +195,7 @@ void MainController::StartCampaign() {
     return;
   }
 
+  // One frame per non-blank line.
   std::vector<std::string> frames;
   std::istringstream lines(packets_text_);
   std::string line;
@@ -232,13 +253,38 @@ bool MainController::Active() const {
 }
 
 void MainController::Poll() {
+  // Forward each finished test exactly once. The results are taken even
+  // without a callback so they do not pile up.
+  for (cmp::TestResult& result : campaign_.TakeResults()) {
+    if (!on_test) {
+      continue;
+    }
+    TestInfo test;
+    test.number = result.number;
+    test.frame = std::move(result.frame);
+    test.status = StatusText(result.status);
+    test.feedback = std::move(result.feedback);
+    on_test(test);
+  }
+
   const cmp::CampaignState state = campaign_.State();
-  if (state != cmp::CampaignState::kIdle && on_run_status) {
+  if (state != cmp::CampaignState::kIdle) {
     const cmp::CampaignStats stats = campaign_.Stats();
-    on_run_status(StateText(state), "Sent " + std::to_string(stats.sent) +
-                                        " / " + std::to_string(stats.total) +
-                                        ", failed " +
-                                        std::to_string(stats.failed));
+    if (on_results) {
+      ResultsInfo results;
+      results.total = stats.total;
+      results.done = stats.sent + stats.failed;
+      results.responses = stats.responses;
+      results.errors = stats.failed + stats.errors;
+      results.timeouts = stats.timeouts;
+      on_results(results);
+    }
+    if (on_run_status) {
+      on_run_status(StateText(state), "Sent " + std::to_string(stats.sent) +
+                                          " / " + std::to_string(stats.total) +
+                                          ", failed " +
+                                          std::to_string(stats.failed));
+    }
   }
   UpdateControls();
 }
