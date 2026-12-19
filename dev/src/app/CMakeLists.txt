@@ -13,4 +13,5 @@ target_link_libraries(stfuzz_app
 )
 
 add_executable(stfuzz main.cpp)
+set_target_properties(stfuzz PROPERTIES OUTPUT_NAME "STFuzz")
 target_link_libraries(stfuzz PRIVATE stfuzz_app)
