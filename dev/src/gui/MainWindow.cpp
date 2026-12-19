@@ -69,7 +69,6 @@ constexpr int kStepDotSize = 10;
 constexpr int kPercentMax = 100;
 constexpr int kHexBase = 16;
 constexpr int kHexDigits = 2;
-constexpr qsizetype kSummaryBytes = 8;
 constexpr int kStepStatusRole = Qt::UserRole + 1;
 constexpr int kHasProblemRole = Qt::UserRole + 2;
 
@@ -265,11 +264,7 @@ QString PacketSummary(const QByteArray& bytes,
   if (bytes.isEmpty()) {
     return Dash();
   }
-  const qsizetype shown = std::min(kSummaryBytes, bytes.size());
-  QString text = HexText(bytes, shown);
-  if (shown < bytes.size()) {
-    text += Text(" ...");
-  }
+  QString text = HexText(bytes, bytes.size());
   if (!decimal.isEmpty()) {
     text += Text(" = ") + decimal;
   }
@@ -284,6 +279,10 @@ QTreeWidgetItem* AddRow(QTreeWidgetItem* parent, const QString& text) {
 
 void AddPacket(QTreeWidgetItem* parent, const QString& title,
                const PacketView& packet) {
+  if (packet.bytes.isEmpty() && !packet.raw.isEmpty()) {
+    AddRow(parent, title + Text(": ") + packet.raw);
+    return;
+  }
   QTreeWidgetItem* row = AddRow(
       parent, title + Text(": ") + PacketSummary(packet.bytes, packet.decimal));
   if (packet.bytes.isEmpty()) {

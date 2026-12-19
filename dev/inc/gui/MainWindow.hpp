@@ -52,6 +52,7 @@ struct PacketView {
   QByteArray bytes;
   QList<PacketLayer> layers;
   QString decimal;
+  QString raw;
 };
 
 struct TestStep {
