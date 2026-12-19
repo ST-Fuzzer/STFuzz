@@ -16,6 +16,7 @@ void InjectorStm32WbSerialLink::Attach(void* handle) {
 }
 
 void InjectorStm32WbSerialLink::Detach(void* handle) {
+  // DeviceManager detaches every link on close, so ignore other ports.
   if (handle_ == handle) {
     handle_ = nullptr;
   }
@@ -35,6 +36,7 @@ utils::ErrorCode InjectorStm32WbSerialLink::Send(DeviceRole role,
   if (!utils::IsOk(result)) {
     return result;
   }
+  // Only frames that were actually written are reported.
   NotifyFrame(FrameDirection::kSent, role, frame);
   return utils::ErrorCode::kOk;
 }

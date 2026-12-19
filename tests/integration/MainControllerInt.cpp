@@ -336,7 +336,7 @@ class MainControllerIntTest : public ::testing::Test {
     DeviceManager::PortEntry entry;
     entry.handle = raw_handle;
     entry.applied_baud = kDefaultBaud;
-    devices_.open_ports_.emplace(port_name, std::move(entry));
+    devices_.open_ports_.emplace(port_name, entry);
 
     if (attach_to_injector) {
       ISerialLink* link = nullptr;

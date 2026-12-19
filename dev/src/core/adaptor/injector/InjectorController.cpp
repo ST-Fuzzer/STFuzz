@@ -35,6 +35,7 @@ InjectorController::~InjectorController() { link_.Unsubscribe(this); }
 
 stfuzz::utils::ErrorCode InjectorController::Send(
     const AdaptorMessage& message) {
+  // Plain text is a raw frame, so it skips the command templates.
   if (const auto* text = std::get_if<std::string>(&message.data)) {
     return link_.Send(kInjectorRole, *text);
   }
@@ -56,6 +57,9 @@ stfuzz::utils::ErrorCode InjectorController::Send(
   const auto arg1 = payload->find("arg1");
   const auto arg2 = payload->find("arg2");
 
+  // Serialize() takes its arguments as a parameter pack, so the count must be
+  // fixed at compile time. Pick the call that matches how many args exist.
+  // Supports at most arg0..arg2; the first missing one ends the list.
   if (arg0 == payload->end()) {
     result =
         stfuzz::utils::SerDes::Serialize(frame, config_, command_it->second);
@@ -93,6 +97,8 @@ stfuzz::utils::ErrorCode InjectorController::Receive(AdaptorMessage& message) {
 void InjectorController::Update(device_manager::FrameDirection direction,
                                 device_manager::DeviceRole role,
                                 const std::string& frame) {
+  // Only frames coming back from the injector are ours. Everything else on
+  // the link (our own sent frames, other devices) is ignored.
   if (direction != device_manager::FrameDirection::kReceived ||
       role != kInjectorRole) {
     return;
