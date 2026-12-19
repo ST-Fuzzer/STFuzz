@@ -17,6 +17,9 @@ namespace {
 template <typename Table>
 void AddAll(ConfigMap& map, const Table& table) {
   for (const auto& entry : table) {
+    // emplace() never overwrites, so a key already in the map keeps its
+    // value. Device defaults are added first and win over a protocol entry
+    // that reuses the same key.
     map.emplace(std::string(entry.key), std::string(entry.value));
   }
 }
