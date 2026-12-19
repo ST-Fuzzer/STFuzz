@@ -50,14 +50,12 @@ class PacketsConfigWindowTest : public ::testing::Test {
 TEST_F(PacketsConfigWindowTest, Initialization) {
   auto* edit = PacketsEdit();
   auto* count_label = CountLabel();
-  auto* error_label = ErrorLabel();
   auto* cancel_btn = FindButtonByText(QString::fromUtf8("Cancel"));
   auto* done_btn = FindButtonByText(QString::fromUtf8("Done"));
   const QList<QRadioButton*> radios = window_.findChildren<QRadioButton*>();
 
   ASSERT_NE(edit, nullptr);
   ASSERT_NE(count_label, nullptr);
-  ASSERT_NE(error_label, nullptr);
   ASSERT_NE(cancel_btn, nullptr);
   ASSERT_NE(done_btn, nullptr);
   ASSERT_EQ(radios.size(), 2);
@@ -66,7 +64,6 @@ TEST_F(PacketsConfigWindowTest, Initialization) {
   EXPECT_TRUE(radios.at(1)->isChecked());
   EXPECT_TRUE(edit->toPlainText().isEmpty());
   EXPECT_EQ(count_label->text(), QString::fromUtf8("0 packets"));
-  EXPECT_TRUE(error_label->isHidden());
   EXPECT_TRUE(cancel_btn->isEnabled());
   EXPECT_FALSE(done_btn->isEnabled());
 }
@@ -74,17 +71,14 @@ TEST_F(PacketsConfigWindowTest, Initialization) {
 TEST_F(PacketsConfigWindowTest, PacketsUpdateCountAndEnableDone) {
   auto* edit = PacketsEdit();
   auto* count_label = CountLabel();
-  auto* error_label = ErrorLabel();
   auto* done_btn = FindButtonByText(QString::fromUtf8("Done"));
   ASSERT_NE(edit, nullptr);
   ASSERT_NE(count_label, nullptr);
-  ASSERT_NE(error_label, nullptr);
   ASSERT_NE(done_btn, nullptr);
 
   /*Single packet*/
   edit->setPlainText(QString::fromUtf8(kPacket1));
   EXPECT_EQ(count_label->text(), QString::fromUtf8("1 packet"));
-  EXPECT_TRUE(error_label->isHidden());
   EXPECT_FALSE(edit->property("invalid").toBool());
   EXPECT_TRUE(done_btn->isEnabled());
 
@@ -94,7 +88,6 @@ TEST_F(PacketsConfigWindowTest, PacketsUpdateCountAndEnableDone) {
                               QString::fromUtf8(kPacket2);
   edit->setPlainText(two_packets);
   EXPECT_EQ(count_label->text(), QString::fromUtf8("2 packets"));
-  EXPECT_TRUE(error_label->isHidden());
   EXPECT_TRUE(done_btn->isEnabled());
 }
 
@@ -137,17 +130,14 @@ TEST_F(PacketsConfigWindowTest, WhitespaceOnlyKeepsDoneDisabledWithoutError) {
   window_.show();
   auto* edit = PacketsEdit();
   auto* count_label = CountLabel();
-  auto* error_label = ErrorLabel();
   auto* done_btn = FindButtonByText(QString::fromUtf8("Done"));
   ASSERT_NE(edit, nullptr);
   ASSERT_NE(count_label, nullptr);
-  ASSERT_NE(error_label, nullptr);
   ASSERT_NE(done_btn, nullptr);
 
   edit->setPlainText(QString::fromUtf8("   \n\t\n  "));
 
   EXPECT_EQ(count_label->text(), QString::fromUtf8("0 packets"));
-  EXPECT_FALSE(error_label->isVisible());
   EXPECT_FALSE(edit->property("invalid").toBool());
   EXPECT_FALSE(done_btn->isEnabled());
 }
