@@ -54,6 +54,11 @@ class GuiAdapter : public QObject {
  private:
   controller::MainController& controller_;
   QTimer poll_timer_;
+  void OnFrameFinished(std::uint64_t number, const std::string& status);
+  std::uint64_t frames_per_test_ = 1;
+  std::uint64_t steps_in_test_ = 0;
+  std::string worst_status_;
+  main_window::Results test_counts_;
 };
 
 }  // namespace gui_adapter

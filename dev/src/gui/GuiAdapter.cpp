@@ -1,5 +1,7 @@
 #include "gui/GuiAdapter.hpp"
 
+#include <algorithm>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -100,18 +102,12 @@ GuiAdapter::GuiAdapter(controller::MainController& c, QObject* parent)
   };
 
   controller_.on_results = [this](const controller::ResultsInfo& in) {
-    main_window::Results results;
-    results.done = in.done;
-    results.responses = in.responses;
-    results.errors = in.errors;
-    results.timeouts = in.timeouts;
-    emit ProgressChanged(in.done, in.total);
-    emit ResultsChanged(results);
+    emit ProgressChanged(in.done / frames_per_test_,
+                         in.total / frames_per_test_);
   };
 
   controller_.on_test = [this](const controller::TestInfo& in) {
-    emit TestFinished(QString::number(in.number),
-                      QString::fromStdString(in.status));
+    OnFrameFinished(in.number, in.status);
   };
 
   QObject::connect(&poll_timer_, &QTimer::timeout, this,
@@ -128,6 +124,58 @@ GuiAdapter::~GuiAdapter() {
   controller_.on_controls = nullptr;
   controller_.on_results = nullptr;
   controller_.on_test = nullptr;
+}
+
+namespace {
+
+constexpr int kRankResponse = 0;
+constexpr int kRankTimeout = 1;
+constexpr int kRankError = 2;
+constexpr int kRankSendFailed = 3;
+
+int StatusRank(const std::string& status) {
+  if (status == "Send failed") {
+    return kRankSendFailed;
+  }
+  if (status == "Error") {
+    return kRankError;
+  }
+  if (status == "Timeout") {
+    return kRankTimeout;
+  }
+  return kRankResponse;
+}
+
+}  // namespace
+
+void GuiAdapter::OnFrameFinished(std::uint64_t number,
+                                 const std::string& status) {
+  if (number == 1) {
+    steps_in_test_ = 0;
+    worst_status_.clear();
+    test_counts_ = main_window::Results{};
+  }
+  if (steps_in_test_ == 0 || StatusRank(status) > StatusRank(worst_status_)) {
+    worst_status_ = status;
+  }
+  ++steps_in_test_;
+  if (steps_in_test_ < frames_per_test_) {
+    return;
+  }
+  const int rank = StatusRank(worst_status_);
+  ++test_counts_.done;
+  if (rank >= kRankError) {
+    ++test_counts_.errors;
+  } else if (rank == kRankTimeout) {
+    ++test_counts_.timeouts;
+  } else {
+    ++test_counts_.responses;
+  }
+  emit TestFinished(QString::number(test_counts_.done),
+                    QString::fromStdString(worst_status_));
+  emit ResultsChanged(test_counts_);
+  steps_in_test_ = 0;
+  worst_status_.clear();
 }
 
 void GuiAdapter::RefreshPorts() { controller_.RefreshPorts(); }
@@ -148,6 +196,13 @@ void GuiAdapter::ResumeCampaign() { controller_.ResumeCampaign(); }
 void GuiAdapter::StopCampaign() { controller_.StopCampaign(); }
 
 void GuiAdapter::SetPacketsText(const QString& text) {
+  std::uint64_t count = 0;
+  for (const QString& line : text.split(QChar(u'\n'), Qt::SkipEmptyParts)) {
+    if (!line.trimmed().isEmpty()) {
+      ++count;
+    }
+  }
+  frames_per_test_ = std::max<std::uint64_t>(count, 1);
   controller_.SetPacketsText(text.toStdString());
 }
 
