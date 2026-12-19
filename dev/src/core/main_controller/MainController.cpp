@@ -35,6 +35,21 @@ std::string StateText(cmp::CampaignState state) {
   return "Not started";
 }
 
+/** @brief Returns the status text shown to the GUI for @p status. */
+std::string StatusText(cmp::TestStatus status) {
+  switch (status) {
+    case cmp::TestStatus::kResponse:
+      return "Response";
+    case cmp::TestStatus::kTimeout:
+      return "Timeout";
+    case cmp::TestStatus::kError:
+      return "Error";
+    case cmp::TestStatus::kSendFailed:
+      break;
+  }
+  return "Send failed";
+}
+
 /** @brief Returns @p s without leading and trailing whitespace. */
 std::string Trim(const std::string& s) {
   const size_t first = s.find_first_not_of(" \t\r\n");
@@ -238,13 +253,38 @@ bool MainController::Active() const {
 }
 
 void MainController::Poll() {
+  // Forward each finished test exactly once. The results are taken even
+  // without a callback so they do not pile up.
+  for (cmp::TestResult& result : campaign_.TakeResults()) {
+    if (!on_test) {
+      continue;
+    }
+    TestInfo test;
+    test.number = result.number;
+    test.frame = std::move(result.frame);
+    test.status = StatusText(result.status);
+    test.feedback = std::move(result.feedback);
+    on_test(test);
+  }
+
   const cmp::CampaignState state = campaign_.State();
   if (state != cmp::CampaignState::kIdle && on_run_status) {
     const cmp::CampaignStats stats = campaign_.Stats();
-    on_run_status(StateText(state), "Sent " + std::to_string(stats.sent) +
-                                        " / " + std::to_string(stats.total) +
-                                        ", failed " +
-                                        std::to_string(stats.failed));
+    if (on_results) {
+      ResultsInfo results;
+      results.total = stats.total;
+      results.done = stats.sent + stats.failed;
+      results.responses = stats.responses;
+      results.errors = stats.failed + stats.errors;
+      results.timeouts = stats.timeouts;
+      on_results(results);
+    }
+    if (on_run_status) {
+      on_run_status(StateText(state), "Sent " + std::to_string(stats.sent) +
+                                          " / " + std::to_string(stats.total) +
+                                          ", failed " +
+                                          std::to_string(stats.failed));
+    }
   }
   UpdateControls();
 }

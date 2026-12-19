@@ -51,6 +51,7 @@ struct PacketLayer {
 struct PacketView {
   QByteArray bytes;
   QList<PacketLayer> layers;
+  QString decimal;
 };
 
 struct TestStep {
@@ -58,6 +59,8 @@ struct TestStep {
   PacketView response;
   bool has_response = false;
   bool show_response = true;
+  QList<QString> response_lines;
+  QString status;
 };
 
 struct TestRecord {
@@ -93,6 +96,8 @@ class MainWindow : public QMainWindow {
                  const QString& health);
   void AppendTest(const QString& test_number, const QString& status);
   void AppendTest(const TestRecord& test);
+  void AppendTestStep(const QString& test_number, const TestStep& step,
+                      const QString& status);
   void ClearRunLog();
   void AppendEvent(const QString& level, const QString& source,
                    const QString& message);
@@ -123,7 +128,6 @@ class MainWindow : public QMainWindow {
   void ResetPanels();
   void OnRunItemExpanded(QTreeWidgetItem* item);
   void OnCampaignStarted();
-  void OnCampaignEnded();
 
   std::vector<TestRecord> tests_;
   QString packets_text_;

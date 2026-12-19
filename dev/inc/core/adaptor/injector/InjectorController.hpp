@@ -75,6 +75,9 @@ class InjectorController final : public IAdaptor,
   [[nodiscard]] stfuzz::utils::ErrorCode Send(
       const AdaptorMessage& message) override;
 
+  [[nodiscard]] stfuzz::utils::ErrorCode Receive(
+      AdaptorMessage& message) override;
+
   /**
    * @brief Handles a frame observed on the link.
    *

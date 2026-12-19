@@ -35,7 +35,7 @@ constexpr int kReservedDeviceNameLength = 4;
 QString DefaultFolder() {
   const QString base =
       QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-  return QDir::toNativeSeparators(base + Text("/ST.Fuzz/Runs"));
+  return QDir::toNativeSeparators(base + Text("/STFuzz/Runs"));
 }
 
 bool IsReservedName(const QString& name) {

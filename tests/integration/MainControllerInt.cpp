@@ -18,6 +18,7 @@
 #include "core/adaptor/injector/InjectorController.hpp"
 #include "core/campaign/CampaignManager.hpp"
 #include "core/device_manager/DeviceSubscriber.hpp"
+#include "core/feedback_manager/FeedbackManagerInterface.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
 #include "utils/ErrorCode.hpp"
@@ -235,6 +236,17 @@ struct ControlsState {
   bool can_stop = false;
 };
 
+class FakeFeedbackManager final
+    : public stfuzz::core::feedback_manager::IFeedbackManager {
+ public:
+  [[nodiscard]] stfuzz::utils::ErrorCode Collect(
+      stfuzz::core::feedback_manager::FeedbackMap& out) override {
+    out.clear();
+    out["fb_result"] = "OK";
+    return stfuzz::utils::ErrorCode::kOk;
+  }
+};
+
 class MainControllerIntTest : public ::testing::Test {
  protected:
   MainControllerIntTest()
@@ -249,7 +261,7 @@ class MainControllerIntTest : public ::testing::Test {
     ASSERT_NE(link, nullptr);
 
     adaptor_ = std::make_unique<InjectorController>(config_, *link);
-    campaign_ = std::make_unique<cmp::CampaignManager>(*adaptor_);
+    campaign_ = std::make_unique<cmp::CampaignManager>(*adaptor_, feedback_);
     controller_ =
         std::make_unique<MainController>(devices_, *campaign_, config_);
 
@@ -324,7 +336,7 @@ class MainControllerIntTest : public ::testing::Test {
     DeviceManager::PortEntry entry;
     entry.handle = raw_handle;
     entry.applied_baud = kDefaultBaud;
-    devices_.open_ports_.emplace(port_name, entry);
+    devices_.open_ports_.emplace(port_name, std::move(entry));
 
     if (attach_to_injector) {
       ISerialLink* link = nullptr;
@@ -380,6 +392,7 @@ class MainControllerIntTest : public ::testing::Test {
 
   InjectorConfig config_;
   DeviceManager devices_;
+  FakeFeedbackManager feedback_;
   std::unique_ptr<InjectorController> adaptor_;
   std::unique_ptr<cmp::CampaignManager> campaign_;
   std::unique_ptr<MainController> controller_;
@@ -553,7 +566,7 @@ TEST_F(MainControllerIntTest,
   EXPECT_FALSE(last_controls_.can_stop);
 
   ASSERT_TRUE(Rewind(file_view));
-  EXPECT_EQ(ReadSome(file_view, kReadVerifyMaxBytes), "CMD_PINGCMD_FUZZ");
+  EXPECT_EQ(ReadSome(file_view, kReadVerifyMaxBytes), "\nCMD_PING\rCMD_FUZZ\r");
 }
 
 TEST_F(MainControllerIntTest,

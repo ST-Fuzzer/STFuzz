@@ -27,6 +27,7 @@ class WindowController : public QObject {
  public:
   explicit WindowController(main_window::MainWindow* main_window,
                             QObject* parent = nullptr);
+  ~WindowController() override;
 
   [[nodiscard]] stfuzz::utils::ErrorCode ShowWindow(QDialog* window);
 
@@ -50,6 +51,7 @@ class WindowController : public QObject {
  signals:
   void PacketsTextChanged(const QString& packets_text);
   void DevicesWindowOpened(devices_window::DevicesWindow* window);
+  void StartRunRequested();
 
  private:
   void OnOpenRunRequested(const QString& folder);

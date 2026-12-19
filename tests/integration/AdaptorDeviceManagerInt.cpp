@@ -249,7 +249,7 @@ TEST_F(AdaptorDeviceManagerIntTest, SendSerializedFrame) {
   EXPECT_LE(channel_num, kMaxChannel);
 
   EXPECT_EQ(ReadSome(read_pipe_, kBufferSize),
-            "CH=" + channel + ";DATA=DEADBEEF");
+            "\nCH=" + channel + ";DATA=DEADBEEF\r");
 }
 
 TEST_F(AdaptorDeviceManagerIntTest, ReceiveDeserializedFrame) {

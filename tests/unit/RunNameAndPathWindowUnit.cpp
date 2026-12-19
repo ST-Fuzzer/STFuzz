@@ -215,7 +215,8 @@ TEST_F(RunNameAndPathWindowTest, ForbiddenCharactersBlockContinue) {
       QString::fromUtf8("Run:1"),  QString::fromUtf8("Run*1"),
       QString::fromUtf8("Run?1"),  QString::fromUtf8("Run\"1"),
       QString::fromUtf8("Run<1"),  QString::fromUtf8("Run>1"),
-      QString::fromUtf8("Run|1")};
+      QString::fromUtf8("Run|1"),
+  };
 
   for (const QString& sample : forbidden_samples) {
     name_edit->setText(sample);
@@ -281,7 +282,8 @@ TEST_F(RunNameAndPathWindowTest, ReservedWindowsDeviceNamesBlockContinue) {
       QString::fromUtf8("CON"),      QString::fromUtf8("prn"),
       QString::fromUtf8("Aux.txt"),  QString::fromUtf8("NUL"),
       QString::fromUtf8("com1"),     QString::fromUtf8("LPT9"),
-      QString::fromUtf8("COM3.log"), QString::fromUtf8("lpt1")};
+      QString::fromUtf8("COM3.log"), QString::fromUtf8("lpt1"),
+  };
 
   for (const QString& bad : reserved) {
     name_edit->setText(bad);

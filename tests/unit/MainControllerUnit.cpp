@@ -5,6 +5,7 @@
 #include "core/adaptor/injector/InjectorConfig.hpp"
 #include "core/adaptor/injector/InjectorController.hpp"
 #include "core/campaign/CampaignManager.hpp"
+#include "core/feedback_manager/FeedbackManagerInterface.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
 #include "utils/ErrorCode.hpp"
 
@@ -40,6 +41,17 @@ using utils::ErrorCode;
 
 constexpr int kDefaultBaud = 115200;
 
+class FakeFeedbackManager final
+    : public stfuzz::core::feedback_manager::IFeedbackManager {
+ public:
+  [[nodiscard]] stfuzz::utils::ErrorCode Collect(
+      stfuzz::core::feedback_manager::FeedbackMap& out) override {
+    out.clear();
+    out["fb_result"] = "OK";
+    return stfuzz::utils::ErrorCode::kOk;
+  }
+};
+
 class MainControllerTest : public ::testing::Test {
  protected:
   MainControllerTest() : config_(Device::kStm32wb55, Protocol::kIeee802154) {}
@@ -52,13 +64,14 @@ class MainControllerTest : public ::testing::Test {
     ASSERT_NE(link, nullptr);
 
     adaptor_ = std::make_unique<InjectorController>(config_, *link);
-    campaign_ = std::make_unique<cmp::CampaignManager>(*adaptor_);
+    campaign_ = std::make_unique<cmp::CampaignManager>(*adaptor_, feedback_);
     controller_ =
         std::make_unique<MainController>(devices_, *campaign_, config_);
   }
 
   InjectorConfig config_;
   DeviceManager devices_;
+  FakeFeedbackManager feedback_;
   std::unique_ptr<InjectorController> adaptor_;
   std::unique_ptr<cmp::CampaignManager> campaign_;
   std::unique_ptr<MainController> controller_;
