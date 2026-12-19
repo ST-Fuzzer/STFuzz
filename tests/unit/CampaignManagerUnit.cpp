@@ -14,6 +14,7 @@
 
 #include "core/adaptor/AdaptorInterface.hpp"
 #include "core/campaign/CampaignManager.hpp"
+#include "core/feedback_manager/FeedbackManagerInterface.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz::core::campaign {
@@ -54,6 +55,11 @@ class FakeAdaptor final : public adaptor::IAdaptor {
       return next;
     }
     return send_result_;
+  }
+
+  [[nodiscard]] ErrorCode Receive(
+      adaptor::AdaptorMessage& /*message*/) override {
+    return ErrorCode::kTimeout;
   }
 
   void SetBlockSend(bool block) {
@@ -107,6 +113,15 @@ class FakeAdaptor final : public adaptor::IAdaptor {
   bool in_send_ = false;
 };
 
+class FakeFeedbackManager final : public feedback_manager::IFeedbackManager {
+ public:
+  [[nodiscard]] ErrorCode Collect(feedback_manager::FeedbackMap& out) override {
+    out.clear();
+    out["fb_result"] = "OK";
+    return ErrorCode::kOk;
+  }
+};
+
 class CampaignManagerTest : public ::testing::Test {
  protected:
   void TearDown() override { adaptor_.Unblock(); }
@@ -117,7 +132,8 @@ class CampaignManagerTest : public ::testing::Test {
   }
 
   FakeAdaptor adaptor_;
-  CampaignManager manager_{adaptor_};
+  FakeFeedbackManager feedback_;
+  CampaignManager manager_{adaptor_, feedback_};
 };
 
 /* Happy Paths */
@@ -324,7 +340,8 @@ TEST_F(CampaignManagerTest, FatalSendErrorsAbortCampaignAndMarkFailed) {
     SCOPED_TRACE(static_cast<int>(fatal_code));
 
     FakeAdaptor local_adaptor;
-    CampaignManager local_manager(local_adaptor);
+    FakeFeedbackManager local_feedback;
+    CampaignManager local_manager(local_adaptor, local_feedback);
     local_adaptor.SetScriptedResults({ErrorCode::kOk, fatal_code});
 
     ASSERT_EQ(local_manager.Start({"FRAME_1", "FRAME_2", "FRAME_3"}),
@@ -383,7 +400,7 @@ TEST_F(CampaignManagerTest, StopIsIdempotentAndPreservesTerminalStates) {
 
 // ~CampaignManager() calls Stop() while worker is paused.
 TEST_F(CampaignManagerTest, DestructorSafelyStopsPausedCampaign) {
-  auto dynamic_manager = std::make_unique<CampaignManager>(adaptor_);
+  auto dynamic_manager = std::make_unique<CampaignManager>(adaptor_, feedback_);
 
   adaptor_.SetBlockSend(true);
   ASSERT_EQ(dynamic_manager->Start({"FRAME_1", "FRAME_2"}), ErrorCode::kOk);
