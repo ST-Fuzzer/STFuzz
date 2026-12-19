@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <string>
@@ -14,6 +15,7 @@
 #include "core/campaign/CampaignManager.hpp"
 #include "core/device_manager/DeviceManager.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
+#include "core/feedback_manager/FeedbackManagerInterface.hpp"
 
 namespace stfuzz {
 namespace controller {
@@ -40,6 +42,23 @@ struct DeviceInfo {
   int baud_rate = 0;                            ///< Baud rate in use.
   std::string device_type;  ///< Device type chosen by the user.
   LinkState link = LinkState::kDisconnected;  ///< Connection status.
+};
+
+/** @brief One finished test, as shown to the GUI. */
+struct TestInfo {
+  std::uint64_t number = 0;  ///< Position of the frame in the campaign, from 1.
+  std::string frame;         ///< The frame that was sent.
+  std::string status;  ///< "Response", "Timeout", "Error" or "Send failed".
+  core::feedback_manager::FeedbackMap feedback;  ///< Feedback by config key.
+};
+
+/** @brief Campaign counters, as shown to the GUI. */
+struct ResultsInfo {
+  std::uint64_t total = 0;      ///< Number of frames in the campaign.
+  std::uint64_t done = 0;       ///< Frames processed so far.
+  std::uint64_t responses = 0;  ///< Tests with a complete feedback.
+  std::uint64_t errors = 0;     ///< Send failures and feedback errors.
+  std::uint64_t timeouts = 0;   ///< Tests without a complete feedback.
 };
 
 /**
@@ -138,8 +157,9 @@ class MainController {
   void SendAllDevices();
 
   /**
-   * @brief Reports the campaign status through `on_run_status` and updates
-   *        the controls.
+   * @brief Reports finished tests through `on_test`, the counters through
+   *        `on_results` and the status through `on_run_status`, then
+   *        updates the controls.
    *
    * @todo Call periodically (e.g. from a QTimer).
    */
@@ -163,6 +183,12 @@ class MainController {
    * Arguments in order: start, pause, resume, stop.
    */
   std::function<void(bool, bool, bool, bool)> on_controls;
+
+  /** @brief Receives each finished test once, with its feedback. */
+  std::function<void(const TestInfo&)> on_test;
+
+  /** @brief Receives the campaign counters on every Poll(). */
+  std::function<void(const ResultsInfo&)> on_results;
 
  private:
   /** @brief True while the campaign is running or paused. */

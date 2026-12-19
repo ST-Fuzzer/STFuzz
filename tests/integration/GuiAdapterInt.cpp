@@ -34,6 +34,7 @@
 
 #include "core/adaptor/injector/InjectorConfig.hpp"
 #include "core/adaptor/injector/InjectorController.hpp"
+#include "core/feedback_manager/FeedbackManagerInterface.hpp"
 #include "core/campaign/CampaignManager.hpp"
 #include "core/device_manager/DeviceTypes.hpp"
 #include "core/device_manager/SerialLinkInterface.hpp"
@@ -300,6 +301,17 @@ bool WaitForLabelText(QLabel* label, const QString& expected,
       [label, &expected] { return label->text() == expected; }, timeout);
 }
 
+class FakeFeedbackManager final
+    : public stfuzz::core::feedback_manager::IFeedbackManager {
+ public:
+  [[nodiscard]] stfuzz::utils::ErrorCode Collect(
+      stfuzz::core::feedback_manager::FeedbackMap& out) override {
+    out.clear();
+    out["fb_result"] = "OK";
+    return stfuzz::utils::ErrorCode::kOk;
+  }
+};
+
 class GuiAdapterIntTest : public ::testing::Test {
  protected:
   GuiAdapterIntTest() : config_(Device::kStm32wb55, Protocol::kIeee802154) {}
@@ -314,7 +326,7 @@ class GuiAdapterIntTest : public ::testing::Test {
     ASSERT_NE(link, nullptr);
 
     adaptor_ = std::make_unique<InjectorController>(config_, *link);
-    campaign_ = std::make_unique<cmp::CampaignManager>(*adaptor_);
+    campaign_ = std::make_unique<cmp::CampaignManager>(*adaptor_, feedback_);
     controller_ =
         std::make_unique<ctrl::MainController>(devices_, *campaign_, config_);
     main_window_ = std::make_unique<mw::MainWindow>();
@@ -363,12 +375,14 @@ class GuiAdapterIntTest : public ::testing::Test {
 
   void ExpectCampaignControls(bool can_start, bool can_pause, bool can_resume,
                               bool can_stop, const char* state_name) {
-    const std::array<std::pair<const char*, bool>, 4> expected = {{
-        {"Start", can_start},
-        {"Pause", can_pause},
-        {"Resume", can_resume},
-        {"Stop", can_stop},
-    }};
+    const std::array<std::pair<const char*, bool>, 4> expected = {
+        {
+            {"Start", can_start},
+            {"Pause", can_pause},
+            {"Resume", can_resume},
+            {"Stop", can_stop},
+        },
+    };
     for (const auto& [label, is_enabled] : expected) {
       QAbstractButton* btn =
           FindButtonByText(main_window_.get(), QString::fromUtf8(label));
@@ -445,6 +459,7 @@ class GuiAdapterIntTest : public ::testing::Test {
   InjectorConfig config_;
   DeviceManager devices_;
   std::unique_ptr<InjectorController> adaptor_;
+  FakeFeedbackManager feedback_;
   std::unique_ptr<cmp::CampaignManager> campaign_;
   std::unique_ptr<ctrl::MainController> controller_;
   std::unique_ptr<mw::MainWindow> main_window_;

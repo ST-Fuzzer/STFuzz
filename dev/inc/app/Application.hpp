@@ -11,6 +11,7 @@
 #include "core/adaptor/injector/InjectorController.hpp"
 #include "core/campaign/CampaignManager.hpp"
 #include "core/device_manager/DeviceManager.hpp"
+#include "core/feedback_manager/injector/InjectorFeedbackManager.hpp"
 #include "utils/ErrorCode.hpp"
 
 namespace stfuzz {
@@ -19,7 +20,8 @@ namespace app {
 /**
  * @brief Initializes, runs, and shuts down the application.
  *
- * Owns the device manager, injector controller, and campaign manager.
+ * Owns the device manager, injector controller, feedback manager, and
+ * campaign manager.
  */
 class Application {
  public:
@@ -50,6 +52,9 @@ class Application {
 
   /** @brief Handles communication with the injector device. */
   std::unique_ptr<core::adaptor::injector::InjectorController> injector_;
+
+  /** @brief Collects the injector's reply to each frame. */
+  std::unique_ptr<core::feedback_manager::InjectorFeedbackManager> feedback_;
 
   /** @brief Manages campaign execution. */
   std::unique_ptr<core::campaign::CampaignManager> campaign_;

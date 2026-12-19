@@ -17,6 +17,7 @@
 #include <QtGui/qpainter.h>
 #include <QtGui/qpixmap.h>
 #include <QtGui/qrgb.h>
+#include <QtWidgets/qapplication.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qcombobox.h>
 #include <QtWidgets/qfiledialog.h>
@@ -68,8 +69,8 @@ constexpr int kStepDotSize = 10;
 constexpr int kPercentMax = 100;
 constexpr int kHexBase = 16;
 constexpr int kHexDigits = 2;
-constexpr qsizetype kSummaryBytes = 8;
-constexpr unsigned int kMaxByte = 0xFF;
+constexpr int kStepStatusRole = Qt::UserRole + 1;
+constexpr int kHasProblemRole = Qt::UserRole + 2;
 
 enum class SaveChoice : std::uint8_t { kSave, kDontSave, kCancel };
 
@@ -141,14 +142,131 @@ QString HexText(const QByteArray& bytes, qsizetype count) {
   return parts.join(QChar(u' '));
 }
 
-QString PacketSummary(const QByteArray& bytes) {
+constexpr qsizetype kLengthBytes = 1;
+constexpr qsizetype kFrameControlBytes = 2;
+constexpr qsizetype kSequenceBytes = 1;
+constexpr qsizetype kPanIdBytes = 2;
+constexpr qsizetype kShortAddressBytes = 2;
+constexpr qsizetype kExtendedAddressBytes = 8;
+constexpr qsizetype kBitsPerByte = 8;
+constexpr unsigned int kByteBits = 8U;
+constexpr unsigned int kFrameTypeMask = 0x7U;
+constexpr unsigned int kSecurityBit = 0x0008U;
+constexpr unsigned int kPanCompressionBit = 0x0040U;
+constexpr unsigned int kDestinationShift = 10U;
+constexpr unsigned int kVersionShift = 12U;
+constexpr unsigned int kSourceShift = 14U;
+constexpr unsigned int kTwoBitMask = 0x3U;
+constexpr unsigned int kNoAddress = 0U;
+constexpr unsigned int kReservedAddress = 1U;
+constexpr unsigned int kShortAddress = 2U;
+constexpr unsigned int kLastParsedVersion = 1U;
+
+struct MacReader {
+  QByteArray rest;
+  PacketLayer layer;
+  bool cut = false;
+};
+
+unsigned int ByteAt(const QByteArray& bytes, qsizetype index) {
+  return static_cast<unsigned int>(static_cast<unsigned char>(bytes.at(index)));
+}
+
+QString JoinedHex(const QByteArray& bytes) {
+  return Text("0x") + QString::fromLatin1(bytes.toHex()).toUpper();
+}
+
+QString BitsText(qsizetype bytes) {
+  return Text("%1 bits").arg(bytes * kBitsPerByte);
+}
+
+bool TakeField(MacReader* reader, const char* name, qsizetype size) {
+  if (reader->cut || reader->rest.size() < size) {
+    reader->cut = true;
+    return false;
+  }
+  QByteArray value = reader->rest.left(size);
+  std::reverse(value.begin(), value.end());
+  reader->layer.fields.append({Text(name), JoinedHex(value), BitsText(size)});
+  reader->rest.remove(0, size);
+  return true;
+}
+
+void TakeAddress(MacReader* reader, const char* name, unsigned int mode) {
+  const qsizetype size =
+      mode == kShortAddress ? kShortAddressBytes : kExtendedAddressBytes;
+  if (TakeField(reader, name, size) &&
+      reader->layer.fields.back().value == Text("0xFFFF")) {
+    reader->layer.fields.back().size += Text(", broadcast");
+  }
+}
+
+QString FrameTypeText(unsigned int type) {
+  return Texts({"Beacon", "Data", "Acknowledgment", "MAC command"})
+      .value(static_cast<qsizetype>(type), Text("Reserved type"));
+}
+
+QString AddressModeText(unsigned int mode) {
+  return Texts({"no", "reserved", "short", "extended"})
+      .at(static_cast<qsizetype>(mode));
+}
+
+const char* TakeHeader(MacReader* reader, unsigned int control) {
+  const unsigned int destination = (control >> kDestinationShift) & kTwoBitMask;
+  const unsigned int source = (control >> kSourceShift) & kTwoBitMask;
+  const unsigned int version = (control >> kVersionShift) & kTwoBitMask;
+  reader->layer.fields.back().size +=
+      Text(", %1, %2 destination, %3 source")
+          .arg(FrameTypeText(control & kFrameTypeMask),
+               AddressModeText(destination), AddressModeText(source));
+  if (version > kLastParsedVersion || destination == kReservedAddress ||
+      source == kReservedAddress) {
+    return "Unparsed";
+  }
+  TakeField(reader, "Sequence number", kSequenceBytes);
+  if (destination != kNoAddress) {
+    TakeField(reader, "Destination PAN ID", kPanIdBytes);
+    TakeAddress(reader, "Destination address", destination);
+  }
+  if (source != kNoAddress) {
+    if (destination == kNoAddress || (control & kPanCompressionBit) == 0U) {
+      TakeField(reader, "Source PAN ID", kPanIdBytes);
+    }
+    TakeAddress(reader, "Source address", source);
+  }
+  return (control & kSecurityBit) != 0U ? "Security header and payload"
+                                        : "Payload";
+}
+
+QList<PacketLayer> MacLayers(const QByteArray& packet) {
+  if (packet.size() <= kLengthBytes) {
+    return {};
+  }
+  const QByteArray mac = packet.mid(kLengthBytes);
+  MacReader reader;
+  reader.layer.name = Text("MAC");
+  reader.rest = mac;
+  const char* rest_name = "Unparsed";
+  if (TakeField(&reader, "Frame control", kFrameControlBytes)) {
+    rest_name =
+        TakeHeader(&reader, ByteAt(mac, 0) | (ByteAt(mac, 1) << kByteBits));
+  }
+  if (!reader.rest.isEmpty()) {
+    reader.layer.fields.append({Text(reader.cut ? "Unparsed" : rest_name),
+                                JoinedHex(reader.rest),
+                                BitsText(reader.rest.size())});
+  }
+  return {reader.layer};
+}
+
+QString PacketSummary(const QByteArray& bytes,
+                      const QString& decimal = QString()) {
   if (bytes.isEmpty()) {
     return Dash();
   }
-  const qsizetype shown = std::min(kSummaryBytes, bytes.size());
-  QString text = HexText(bytes, shown);
-  if (shown < bytes.size()) {
-    text += Text(" ...");
+  QString text = HexText(bytes, bytes.size());
+  if (!decimal.isEmpty()) {
+    text += Text(" = ") + decimal;
   }
   return text + Text(" (%1 bytes)").arg(bytes.size());
 }
@@ -161,13 +279,24 @@ QTreeWidgetItem* AddRow(QTreeWidgetItem* parent, const QString& text) {
 
 void AddPacket(QTreeWidgetItem* parent, const QString& title,
                const PacketView& packet) {
-  QTreeWidgetItem* row =
-      AddRow(parent, title + Text(": ") + PacketSummary(packet.bytes));
+  if (packet.bytes.isEmpty() && !packet.raw.isEmpty()) {
+    AddRow(parent, title + Text(": ") + packet.raw);
+    return;
+  }
+  QTreeWidgetItem* row = AddRow(
+      parent, title + Text(": ") + PacketSummary(packet.bytes, packet.decimal));
   if (packet.bytes.isEmpty()) {
     return;
   }
-  AddRow(row, Text("Bytes: ") + HexText(packet.bytes, packet.bytes.size()));
-  for (const PacketLayer& layer : packet.layers) {
+  QString bytes_text =
+      Text("Bytes: ") + HexText(packet.bytes, packet.bytes.size());
+  if (!packet.decimal.isEmpty()) {
+    bytes_text += Text(" (") + packet.decimal + Text(")");
+  }
+  AddRow(row, bytes_text);
+  const QList<PacketLayer> layers =
+      packet.layers.isEmpty() ? MacLayers(packet.bytes) : packet.layers;
+  for (const PacketLayer& layer : layers) {
     QTreeWidgetItem* layer_row = AddRow(row, layer.name);
     for (const PacketField& field : layer.fields) {
       AddRow(layer_row, field.name + Text(": ") + field.value + Text(" (") +
@@ -177,58 +306,35 @@ void AddPacket(QTreeWidgetItem* parent, const QString& title,
   }
 }
 
+void AddStep(QTreeWidgetItem* test_item, const TestStep& step,
+             qsizetype number) {
+  QTreeWidgetItem* step_row = AddRow(test_item, Text("Step %1").arg(number));
+  step_row->setData(0, kStepStatusRole, step.status);
+  step_row->setData(0, kStepStatusRole, step.status);
+  AddPacket(step_row, Text("Packet sent"), step.sent);
+  if (step.show_response && step.has_response) {
+    AddPacket(step_row, Text("Response received"), step.response);
+  } else if (step.show_response && step.response_lines.isEmpty()) {
+    AddRow(step_row, Text("Response received: No response"));
+  }
+  if (step.show_response && !step.response_lines.isEmpty()) {
+    QTreeWidgetItem* details =
+        AddRow(step_row, step.has_response ? Text("Feedback")
+                                           : Text("Response received"));
+    for (const QString& line : step.response_lines) {
+      AddRow(details, line);
+    }
+    details->setExpanded(true);
+  }
+  step_row->setExpanded(true);
+}
+
 void AddSteps(QTreeWidgetItem* test_item, const TestRecord& test) {
-  int number = 1;
+  qsizetype number = 1;
   for (const TestStep& step : test.steps) {
-    QTreeWidgetItem* step_row = AddRow(test_item, Text("Step %1").arg(number));
+    AddStep(test_item, step, number);
     ++number;
-    AddPacket(step_row, Text("Packet sent"), step.sent);
-    if (step.show_response && step.has_response) {
-      AddPacket(step_row, Text("Response received"), step.response);
-    } else if (step.show_response) {
-      AddRow(step_row, Text("Response received: No response"));
-    }
-    step_row->setExpanded(true);
   }
-}
-
-QByteArray PastedBytes(const QString& line) {
-  QByteArray bytes;
-  const QStringList tokens =
-      line.simplified().split(QChar(u' '), Qt::SkipEmptyParts);
-  if (tokens.size() < 2) {
-    return bytes;
-  }
-  const QStringList parts = tokens.at(1).split(QChar(u','), Qt::SkipEmptyParts);
-  for (const QString& part : parts) {
-    if (!part.startsWith(Text("0x"), Qt::CaseInsensitive)) {
-      continue;
-    }
-    bool ok = false;
-    const unsigned int value = part.mid(2).toUInt(&ok, kHexBase);
-    if (ok && value <= kMaxByte) {
-      bytes.append(static_cast<char>(value));
-    }
-  }
-  return bytes;
-}
-
-TestRecord TestFromPackets(const QString& packets_text) {
-  TestRecord test;
-  test.number = Text("1");
-  test.status = Text("Running");
-  const QStringList lines =
-      packets_text.split(QChar(u'\n'), Qt::SkipEmptyParts);
-  for (const QString& line : lines) {
-    if (line.trimmed().isEmpty()) {
-      continue;
-    }
-    TestStep step;
-    step.sent.bytes = PastedBytes(line);
-    step.show_response = false;
-    test.steps.append(step);
-  }
-  return test;
 }
 
 QPushButton* MakeButton(const char* text, bool enabled,
@@ -247,10 +353,83 @@ QFrame* MakeSeparator() {
   return line;
 }
 
-QComboBox* MakeVerbosity(std::initializer_list<const char*> items) {
+QComboBox* MakeVerbosity(const char* object_name,
+                         std::initializer_list<const char*> items) {
   auto* combo = new QComboBox;
+  combo->setObjectName(Text(object_name));
   combo->addItems(Texts(items));
   return combo;
+}
+
+bool IsProblemStatus(const QString& status) {
+  return status == Text("Send failed") || status == Text("Error") ||
+         status == Text("Timeout") || status == Text("Crashed");
+}
+
+bool IsProblemLevel(const QString& level) {
+  return level == Text("ERROR") || level == Text("WARN");
+}
+
+void ApplyFilter(QTreeWidget* tree, const QComboBox* verbosity, int column,
+                 bool (*is_problem)(const QString&), QLabel* count) {
+  const bool problems_only =
+      verbosity != nullptr && verbosity->currentIndex() == 1;
+  int visible = 0;
+  for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* item = tree->topLevelItem(i);
+    const bool show = !problems_only || is_problem(item->text(column));
+    item->setHidden(!show);
+    if (show) {
+      ++visible;
+    }
+  }
+  if (count != nullptr) {
+    count->setText(EntriesText(visible));
+  }
+}
+
+bool TestHasProblem(const TestRecord& test) {
+  if (test.steps.isEmpty()) {
+    return IsProblemStatus(test.status);
+  }
+  return std::any_of(
+      test.steps.begin(), test.steps.end(),
+      [](const TestStep& step) { return IsProblemStatus(step.status); });
+}
+
+void ApplyRunFilter(QTreeWidget* tree, const QComboBox* verbosity,
+                    QLabel* count) {
+  const bool problems_only =
+      verbosity != nullptr && verbosity->currentIndex() == 1;
+  int visible = 0;
+  for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* test = tree->topLevelItem(i);
+    const bool show = !problems_only || test->data(0, kHasProblemRole).toBool();
+    test->setHidden(!show);
+    if (show) {
+      ++visible;
+    }
+    for (int k = 0; k < test->childCount(); ++k) {
+      QTreeWidgetItem* step = test->child(k);
+      step->setHidden(
+          problems_only &&
+          !IsProblemStatus(step->data(0, kStepStatusRole).toString()));
+    }
+  }
+  if (count != nullptr) {
+    count->setText(EntriesText(visible));
+  }
+}
+
+void RefreshRunFilter(const QWidget* window, QTreeWidget* tree) {
+  ApplyRunFilter(tree, window->findChild<QComboBox*>(Text("run_verbosity")),
+                 window->findChild<QLabel*>(Text("run_log_count")));
+}
+
+void RefreshEventFilter(const QWidget* window, QTreeWidget* tree) {
+  ApplyFilter(tree, window->findChild<QComboBox*>(Text("event_verbosity")), 1,
+              IsProblemLevel,
+              window->findChild<QLabel*>(Text("event_log_count")));
 }
 
 QTreeWidget* MakeTree(const char* object_name, const QStringList& headers,
@@ -483,30 +662,33 @@ QWidget* MakeRunLogPanel() {
   empty->setAttribute(Qt::WA_TransparentForMouseEvents);
   grid->addWidget(empty, 0, 0, Qt::AlignCenter);
 
-  return MakePanel("Run log", body, {MakeLabel("Click a test to open it", "")},
-                   {
-                       MakeLabel("Verbosity", ""),
-                       MakeVerbosity({"All tests", "Problems only"}),
-                       MakeLabel("0 entries", "run_log_count"),
+  QComboBox* verbosity =
+      MakeVerbosity("run_verbosity", {"All tests", "Problems only"});
+  auto* count = MakeLabel("0 entries", "run_log_count");
+  QObject::connect(verbosity, &QComboBox::currentIndexChanged, run_tree,
+                   [run_tree, verbosity, count] {
+                     ApplyRunFilter(run_tree, verbosity, count);
                    });
+
+  return MakePanel("Run log", body, {MakeLabel("Click a test to open it", "")},
+                   {MakeLabel("Verbosity", ""), verbosity, count});
 }
 
 QWidget* MakeEventLogPanel() {
-  const QString now = NowText();
-  QList<QStringList> events;
-  events.append({now, Text("INFO"), Text("App"), Text("Application started")});
-  events.append({now, Text("INFO"), Text("App"), Text("Session ready")});
+  const QList<QStringList> events;
+  QTreeWidget* event_tree = MakeTree(
+      "event_tree", Texts({"Time", "Level", "Source", "Message"}), events);
+  QComboBox* verbosity =
+      MakeVerbosity("event_verbosity", {"All events", "Problems only"});
+  auto* count = MakeLabel("0 entries", "event_log_count");
+  QObject::connect(verbosity, &QComboBox::currentIndexChanged, event_tree,
+                   [event_tree, verbosity, count] {
+                     ApplyFilter(event_tree, verbosity, 1, IsProblemLevel,
+                                 count);
+                   });
 
-  return MakePanel(
-      "Event log",
-      MakeTree("event_tree", Texts({"Time", "Level", "Source", "Message"}),
-               events),
-      {},
-      {
-          MakeLabel("Verbosity", ""),
-          MakeVerbosity({"All events", "Problems only"}),
-          MakeLabel("2 entries", "event_log_count"),
-      });
+  return MakePanel("Event log", event_tree, {},
+                   {MakeLabel("Verbosity", ""), verbosity, count});
 }
 
 QWidget* MakeRightColumn() {
@@ -663,6 +845,9 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     emit ExitRunRequested();
   }
   QMainWindow::closeEvent(event);
+  if (event->isAccepted()) {
+    QApplication::quit();
+  }
 }
 
 void MainWindow::OnExitRunClicked() {
@@ -699,8 +884,6 @@ void MainWindow::SetCampaignControls(bool can_start, bool can_pause,
   ApplyStepEnabled(Step::kPacketsConfiguration);
   if (!was_active && campaign_active_) {
     OnCampaignStarted();
-  } else if (was_active && !campaign_active_) {
-    OnCampaignEnded();
   }
 }
 
@@ -777,6 +960,7 @@ void MainWindow::AppendTest(const TestRecord& test) {
   auto* item =
       new QTreeWidgetItem(QStringList{NowText(), test.number, test.status});
   item->setData(0, Qt::UserRole, static_cast<qulonglong>(tests_.size()));
+  item->setData(0, kHasProblemRole, TestHasProblem(test));
   if (!test.steps.isEmpty()) {
     item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
   }
@@ -787,10 +971,40 @@ void MainWindow::AppendTest(const TestRecord& test) {
     }
   }
   tree->insertTopLevelItem(0, item);
-  SetLabelText(this, "run_log_count", EntriesText(tree->topLevelItemCount()));
+  RefreshRunFilter(this, tree);
   auto* empty = findChild<QLabel*>(Text("run_log_empty"));
   if (empty != nullptr) {
     empty->hide();
+  }
+}
+
+void MainWindow::AppendTestStep(const QString& test_number,
+                                const TestStep& step, const QString& status) {
+  auto* tree = findChild<QTreeWidget*>(Text("run_tree"));
+  if (tree == nullptr) {
+    return;
+  }
+  QTreeWidgetItem* item =
+      tree->topLevelItemCount() > 0 ? tree->topLevelItem(0) : nullptr;
+  if (item == nullptr || tests_.empty() || item->text(1) != test_number) {
+    TestRecord record;
+    record.number = test_number;
+    record.status = status;
+    record.steps.append(step);
+    AppendTest(record);
+    return;
+  }
+  tests_.back().steps.append(step);
+  if (IsProblemStatus(step.status)) {
+    item->setData(0, kHasProblemRole, true);
+  }
+  tests_.back().status = status;
+  item->setText(2, status);
+  RefreshRunFilter(this, tree);
+  item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
+  if (item->childCount() > 0) {
+    AddStep(item, step, item->childCount() + 1);
+    RefreshRunFilter(this, tree);
   }
 }
 
@@ -820,7 +1034,7 @@ void MainWindow::AppendEvent(const QString& level, const QString& source,
   }
   tree->addTopLevelItem(item);
   tree->scrollToItem(item);
-  SetLabelText(this, "event_log_count", EntriesText(tree->topLevelItemCount()));
+  RefreshEventFilter(this, tree);
 }
 
 void MainWindow::SetStepState(Step step, StepState state) {
@@ -864,22 +1078,7 @@ void MainWindow::ResetPanels() {
 
 void MainWindow::SetPacketsText(const QString& text) { packets_text_ = text; }
 
-void MainWindow::OnCampaignStarted() {
-  if (packets_text_.isEmpty()) {
-    return;
-  }
-  ClearRunLog();
-  AppendTest(TestFromPackets(packets_text_));
-}
-
-void MainWindow::OnCampaignEnded() {
-  auto* tree = findChild<QTreeWidget*>(Text("run_tree"));
-  auto* badge = findChild<QLabel*>(Text("state_badge"));
-  if (tree == nullptr || badge == nullptr || tree->topLevelItemCount() == 0) {
-    return;
-  }
-  tree->topLevelItem(0)->setText(2, badge->text());
-}
+void MainWindow::OnCampaignStarted() { ClearRunLog(); }
 
 void MainWindow::OnRunItemExpanded(QTreeWidgetItem* item) {
   if (item == nullptr || item->parent() != nullptr || item->childCount() > 0) {
@@ -889,6 +1088,10 @@ void MainWindow::OnRunItemExpanded(QTreeWidgetItem* item) {
       static_cast<std::size_t>(item->data(0, Qt::UserRole).toULongLong());
   if (index < tests_.size()) {
     AddSteps(item, tests_[index]);
+    auto* tree = findChild<QTreeWidget*>(Text("run_tree"));
+    if (tree != nullptr) {
+      RefreshRunFilter(this, tree);
+    }
   }
 }
 

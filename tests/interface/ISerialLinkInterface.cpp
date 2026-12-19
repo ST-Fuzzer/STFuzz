@@ -199,7 +199,7 @@ TYPED_TEST(SerialLinkContractTest, SendAndNotify) {
   ASSERT_EQ(link->Send(DeviceRole::kInjector, payload), ErrorCode::kOk);
 
   constexpr std::size_t kBufferSize = 64;
-  ASSERT_EQ(ReadSome(this->read_pipe_, kBufferSize), payload);
+  ASSERT_EQ(ReadSome(this->read_pipe_, kBufferSize), "\n" + payload + "\r");
 
   ASSERT_EQ(sub.events.size(), 1U);
   EXPECT_EQ(sub.events[0].direction, FrameDirection::kSent);
@@ -237,7 +237,7 @@ TYPED_TEST(SerialLinkContractTest, AttachAndDetachLifecycle) {
   link->Attach(this->write_pipe_);
   ASSERT_EQ(link->Send(DeviceRole::kInjector, "ATTACHED"), ErrorCode::kOk);
   constexpr std::size_t kBufferSize = 64;
-  ASSERT_EQ(ReadSome(this->read_pipe_, kBufferSize), "ATTACHED");
+  ASSERT_EQ(ReadSome(this->read_pipe_, kBufferSize), "\nATTACHED\r");
 
   link->Detach(this->write_pipe_);
   EXPECT_EQ(link->Send(DeviceRole::kInjector, "DETACHED"),

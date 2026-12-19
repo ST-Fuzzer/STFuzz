@@ -58,6 +58,9 @@ class IAdaptor {
   [[nodiscard]] virtual stfuzz::utils::ErrorCode Send(
       const AdaptorMessage& message) = 0;
 
+  [[nodiscard]] virtual stfuzz::utils::ErrorCode Receive(
+      AdaptorMessage& message) = 0;
+
   /**
    * @brief Registers the handler that receives incoming messages.
    *

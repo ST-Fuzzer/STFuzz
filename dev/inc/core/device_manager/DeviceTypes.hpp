@@ -42,14 +42,13 @@ enum class DeviceEvent : std::uint8_t {
 
 /** @brief Snapshot of one serial device. */
 struct DeviceState {
-  std::string port_name;  ///< System port name, e.g. `COM3` or `/dev/ttyACM0`.
-  std::string device_name;  ///< Human-readable name reported by the system.
-  bool supported = false;   ///< True if the USB vendor ID matches.
-  DeviceRole role = DeviceRole::kNone;  ///< Role assigned to the device.
-  DeviceHealth health = DeviceHealth::kUnknown;  ///< Last known health.
-  ConnectionState connection_state =
-      ConnectionState::kDisconnected;  ///< Presence at the last scan.
-  std::uint32_t baud_rate = 115200;    ///< Baud rate used when opening.
+  std::string port_name;
+  std::string device_name;
+  bool supported = false;
+  DeviceRole role = DeviceRole::kNone;
+  DeviceHealth health = DeviceHealth::kUnknown;
+  ConnectionState connection_state = ConnectionState::kDisconnected;
+  std::uint32_t baud_rate = 921600;
 };
 
 }  // namespace device_manager

@@ -32,7 +32,6 @@ class PacketsConfigWindow : public framed_dialog::FramedDialog {
 
   QPlainTextEdit* packets_edit_;
   QLabel* count_label_;
-  QLabel* error_label_;
   QPushButton* cancel_button_;
   QPushButton* done_button_;
 };

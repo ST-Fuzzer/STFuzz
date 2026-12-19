@@ -10,7 +10,10 @@ namespace stfuzz {
 namespace core {
 namespace device_manager {
 
-void InjectorStm32WbSerialLink::Attach(void* handle) { handle_ = handle; }
+void InjectorStm32WbSerialLink::Attach(void* handle) {
+  handle_ = handle;
+  static_cast<void>(DeviceManager::SendFrame(handle_, "\n"));
+}
 
 void InjectorStm32WbSerialLink::Detach(void* handle) {
   // DeviceManager detaches every link on close, so ignore other ports.
@@ -28,7 +31,8 @@ utils::ErrorCode InjectorStm32WbSerialLink::Send(DeviceRole role,
     return utils::ErrorCode::kPortNotOpen;
   }
 
-  const utils::ErrorCode result = DeviceManager::SendFrame(handle_, frame);
+  const utils::ErrorCode result =
+      DeviceManager::SendFrame(handle_, frame + "\r");
   if (!utils::IsOk(result)) {
     return result;
   }
