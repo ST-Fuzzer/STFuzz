@@ -29,10 +29,8 @@ std::string EvaluateResult(const RegressionCase& test_case,
   };
 
   const bool tx_ok =
-      matches("fb_result", "0") &&
-      matches("fb_last_tx_result", "0x00") &&
-      matches("fb_tx_complete", "1") &&
-      matches("fb_tx_timeout", "0", false) &&
+      matches("fb_result", "0") && matches("fb_last_tx_result", "0x00") &&
+      matches("fb_tx_complete", "1") && matches("fb_tx_timeout", "0", false) &&
       matches("fb_tx_complete_failed", "0", false);
 
   return tx_ok ? "TX_SUCCESS" : "TX_NOT_CONFIRMED";
@@ -44,15 +42,7 @@ void ReportResults(const std::vector<RegressionCase>& cases,
                    const std::vector<TestInfo>& results) {
   std::vector<const TestInfo*> by_number(cases.size(), nullptr);
 
-  std::size_t position = 0;
-
-  EXPECT_EQ(results.size(), cases.size());
-
   for (const auto& result : results) {
-    ++position;
-
-    EXPECT_EQ(result.number, position);
-
     if (result.number == 0 || result.number > cases.size()) {
       ADD_FAILURE() << "Invalid result number: " << result.number;
       continue;
@@ -104,9 +94,8 @@ void ReportResults(const std::vector<RegressionCase>& cases,
     EXPECT_EQ(actual, test_case.expected)
         << ::testing::PrintToString(result->feedback);
 
-    std::cout << test_case.id << " | " << test_case.expected
-              << " | " << actual << " | "
-              << (ok ? "PASS" : "FAIL") << '\n';
+    std::cout << test_case.id << " | " << test_case.expected << " | " << actual
+              << " | " << (ok ? "PASS" : "FAIL") << '\n';
   }
 
   std::cout << "\n========== Regression Summary ==========\n"

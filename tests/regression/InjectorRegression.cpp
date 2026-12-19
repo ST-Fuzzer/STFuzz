@@ -54,21 +54,18 @@ constexpr auto kProgressTimeout = std::chrono::seconds(15);
 TEST(InjectorRegressionTest, LoadCorpus) {
   std::ifstream input(kCorpusPath);
 
-  ASSERT_TRUE(input.is_open())
-      << "Failed to open corpus: " << kCorpusPath;
+  ASSERT_TRUE(input.is_open()) << "Failed to open corpus: " << kCorpusPath;
 
   std::vector<RegressionCase> cases;
 
   ASSERT_TRUE(LoadCorpus(input, cases));
 
-  std::cout << "[ REGRESSION ] Loaded " << cases.size()
-            << " cases\n";
+  std::cout << "[ REGRESSION ] Loaded " << cases.size() << " cases\n";
 }
 
 // Backend execution.
 
-void RunCampaign(MainController& controller,
-                 CampaignManager& campaign,
+void RunCampaign(MainController& controller, CampaignManager& campaign,
                  const std::vector<RegressionCase>& cases,
                  std::vector<TestInfo>& results) {
   controller.on_test = [&results](const TestInfo& result) {
@@ -119,19 +116,16 @@ void RunRegression(const std::vector<RegressionCase>& cases,
                    std::vector<TestInfo>& results) {
   results.clear();
 
-  const InjectorConfig config(Device::kStm32wb55,
-                              Protocol::kIeee802154);
+  const InjectorConfig config(Device::kStm32wb55, Protocol::kIeee802154);
 
   std::string baud_text;
 
-  ASSERT_EQ(config.GetValue(baud_text, "baud_rate"),
-            ErrorCode::kOk);
+  ASSERT_EQ(config.GetValue(baud_text, "baud_rate"), ErrorCode::kOk);
 
   int baud_rate = 0;
 
   const auto* end = baud_text.data() + baud_text.size();
-  const auto parsed =
-      std::from_chars(baud_text.data(), end, baud_rate);
+  const auto parsed = std::from_chars(baud_text.data(), end, baud_rate);
 
   ASSERT_EQ(parsed.ec, std::errc{});
   ASSERT_EQ(parsed.ptr, end);
@@ -166,14 +160,11 @@ void RunRegression(const std::vector<RegressionCase>& cases,
 
   controller.RefreshPorts();
 
-  controller.Connect(DeviceRole::kInjector, kPortName,
-                     baud_rate, "STM32WB55");
+  controller.Connect(DeviceRole::kInjector, kPortName, baud_rate, "STM32WB55");
 
-  ASSERT_TRUE(connected)
-      << "Failed to connect injector on " << kPortName;
+  ASSERT_TRUE(connected) << "Failed to connect injector on " << kPortName;
 
-  std::cout << "[ REGRESSION ] Replaying " << cases.size()
-            << " cases\n";
+  std::cout << "[ REGRESSION ] Replaying " << cases.size() << " cases\n";
 
   RunCampaign(controller, campaign, cases, results);
 
@@ -185,8 +176,7 @@ void RunRegression(const std::vector<RegressionCase>& cases,
 TEST(InjectorRegressionTest, ReplayCorpus) {
   std::ifstream input(kCorpusPath);
 
-  ASSERT_TRUE(input.is_open())
-      << "Failed to open corpus: " << kCorpusPath;
+  ASSERT_TRUE(input.is_open()) << "Failed to open corpus: " << kCorpusPath;
 
   std::vector<RegressionCase> cases;
 
@@ -194,7 +184,7 @@ TEST(InjectorRegressionTest, ReplayCorpus) {
 
   std::vector<TestInfo> results;
 
-  RunRegression(cases, results);
+  ASSERT_NO_FATAL_FAILURE(RunRegression(cases, results));
 
   ReportResults(cases, results);
 }

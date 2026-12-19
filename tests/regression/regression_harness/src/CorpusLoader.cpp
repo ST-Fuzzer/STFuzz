@@ -23,8 +23,8 @@ std::string Trim(const std::string& text) {
 
 }  // namespace
 
-::testing::AssertionResult LoadCorpus(
-    std::istream& input, std::vector<RegressionCase>& cases) {
+::testing::AssertionResult LoadCorpus(std::istream& input,
+                                      std::vector<RegressionCase>& cases) {
   std::unordered_set<std::string> ids;
   std::vector<RegressionCase> loaded;
   std::string line;
@@ -57,6 +57,11 @@ std::string Trim(const std::string& text) {
              << "Missing corpus field at line " << line_number;
     }
 
+    if (test_case.command.find_first_of("|\r") != std::string::npos) {
+      return ::testing::AssertionFailure()
+             << "Invalid command at line " << line_number;
+    }
+
     if (test_case.expected != "TX_SUCCESS") {
       return ::testing::AssertionFailure()
              << "Unsupported expected outcome at line " << line_number;
@@ -75,8 +80,7 @@ std::string Trim(const std::string& text) {
   }
 
   if (loaded.empty()) {
-    return ::testing::AssertionFailure()
-           << "Regression corpus is empty";
+    return ::testing::AssertionFailure() << "Regression corpus is empty";
   }
 
   cases = std::move(loaded);
