@@ -36,6 +36,7 @@ enum class TestStatus {
   kTimeout,    ///< The frame was sent but no complete feedback arrived.
   kError,      ///< The frame was sent but collecting the feedback failed.
   kSendFailed  ///< The frame could not be sent.
+  kFailed     ///< Ended by a fatal send error.
 };
 
 /** @brief Progress counters of a campaign. */
@@ -54,6 +55,9 @@ struct TestResult {
   std::string frame;    ///< The frame that was sent.
   TestStatus status = TestStatus::kResponse;  ///< Outcome of the test.
   feedback_manager::FeedbackMap feedback;     ///< Collected feedback, if any.
+  uint64_t total = 0;   ///< Number of frames in the campaign.
+  uint64_t sent = 0;    ///< Frames sent successfully.
+  uint64_t failed = 0;  ///< Frames whose send returned an error.
 };
 
 /**

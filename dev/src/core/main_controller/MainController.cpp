@@ -268,7 +268,7 @@ void MainController::Poll() {
   }
 
   const cmp::CampaignState state = campaign_.State();
-  if (state != cmp::CampaignState::kIdle) {
+  if (state != cmp::CampaignState::kIdle && on_run_status) {
     const cmp::CampaignStats stats = campaign_.Stats();
     if (on_results) {
       ResultsInfo results;

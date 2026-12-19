@@ -198,7 +198,7 @@ class AdaptorDeviceManagerIntTest : public ::testing::Test {
     DeviceManager::PortEntry entry;
     entry.handle = handle_slot;
     entry.applied_baud = 115200;
-    manager_.open_ports_.emplace(port_name, std::move(entry));
+    manager_.open_ports_.emplace(port_name, entry);
 
     // Ownership transferred to ~DeviceManager(); prevent TearDown double-close.
     void* raw_handle = handle_slot;
