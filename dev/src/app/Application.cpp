@@ -65,8 +65,8 @@ stfuzz::utils::ErrorCode Application::Run() {
     }
     const QRect area = screen->availableGeometry();
     const QSize size = main_window.frameGeometry().size();
-    main_window.move(area.center().x() - size.width() / 2,
-                     area.center().y() - size.height() / 2);
+    main_window.move(area.center().x() - (size.width() / 2),
+                     area.center().y() - (size.height() / 2));
   });
 
   const stfuzz::utils::ErrorCode status = window_controller.OpenStartWindow();
