@@ -204,7 +204,7 @@ DevicesWindow::DevicesWindow(QWidget* parent)
       port_combo_(new ArrowComboBox),
       baud_combo_(new ArrowComboBox),
       connect_button_(new QPushButton(Text("Connect"))),
-      remove_button_(new QPushButton(Text("Remove Selected"))),
+      remove_button_(new QPushButton(Text("Disconnect"))),
       check_health_button_(new QPushButton(Text("Check health"))),
       connection_log_(new QPlainTextEdit),
       clear_button_(new QPushButton(Text("Clear"))),
@@ -216,7 +216,7 @@ DevicesWindow::DevicesWindow(QWidget* parent)
   setFixedWidth(kWindowWidth);
 
   role_combo_->addItems(Texts({"Injector", "DUT", "Sniffer"}));
-  type_combo_->addItems(Texts({"BLE", "ZigBee", "IEEE 802.15.4"}));
+  type_combo_->addItems(Texts({"BLE", "IEEE 802.15.4", "ZigBee"}));
   type_combo_->setPlaceholderText(Text("Select type"));
   type_combo_->setCurrentIndex(-1);
   port_combo_->setPlaceholderText(Text("Select a port"));

@@ -92,7 +92,7 @@ TEST_F(DevicesWindowTest, Initialization) {
   auto* hint_label = HintLabel();
 
   auto* connect_btn = FindButtonByText(QString::fromUtf8("Connect"));
-  auto* remove_btn = FindButtonByText(QString::fromUtf8("Remove Selected"));
+  auto* remove_btn = FindButtonByText(QString::fromUtf8("Disconnect"));
   auto* check_health_btn = FindButtonByText(QString::fromUtf8("Check health"));
   auto* clear_btn = FindButtonByText(QString::fromUtf8("Clear"));
   auto* previous_btn = FindButtonByText(QString::fromUtf8("Previous step"));
@@ -257,7 +257,7 @@ TEST_F(DevicesWindowTest, SetDeviceUpdatesTableAndActionButtons) {
   auto* port_combo = PortCombo();
   auto* baud_combo = BaudCombo();
   auto* connect_btn = FindButtonByText(QString::fromUtf8("Connect"));
-  auto* remove_btn = FindButtonByText(QString::fromUtf8("Remove Selected"));
+  auto* remove_btn = FindButtonByText(QString::fromUtf8("Disconnect"));
   auto* check_health_btn = FindButtonByText(QString::fromUtf8("Check health"));
   ASSERT_NE(table, nullptr);
   ASSERT_NE(type_combo, nullptr);
