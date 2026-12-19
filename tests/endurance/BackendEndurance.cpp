@@ -64,7 +64,11 @@ using Clock = std::chrono::steady_clock;
 
 // Endurance configuration.
 
+#ifdef _WIN32
 constexpr auto kPortName = "COM7";
+#else
+constexpr auto kPortName = "/dev/ttyACM0";
+#endif
 
 constexpr std::size_t kCampaignCount = 10;
 constexpr std::size_t kPacketsPerCampaign = 50;
