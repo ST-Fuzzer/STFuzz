@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtCore/qhash.h>
 #include <QtCore/qlist.h>
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
@@ -42,6 +43,7 @@ class GuiAdapter : public QObject {
 
  signals:
   void LogMessage(const QString& message);
+  void EventMessage(const QString& message);
   void PortsChanged(const QList<devices_window::PortInfo>& ports);
   void DeviceChanged(const devices_window::DeviceInfo& device);
   void RunStatusChanged(const QString& state, const QString& message);
@@ -62,6 +64,11 @@ class GuiAdapter : public QObject {
   std::uint64_t steps_in_test_ = 0;
   std::string worst_status_;
   main_window::Results test_counts_;
+  void LogDeviceChange(const devices_window::DeviceInfo& device);
+  void LogRunState(const QString& state);
+  QHash<int, devices_window::DeviceInfo> last_devices_;
+  QString last_run_state_;
+  bool connecting_ = false;
 };
 
 }  // namespace gui_adapter

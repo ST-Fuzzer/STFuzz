@@ -57,12 +57,28 @@ dw::LinkState ToGui(controller::LinkState link) {
   return dw::LinkState::kNotConnected;
 }
 
+QString RoleText(dw::DeviceRole role) {
+  switch (role) {
+    case dw::DeviceRole::kInjector:
+      return QStringLiteral("Injector");
+    case dw::DeviceRole::kDut:
+      return QStringLiteral("DUT");
+    case dw::DeviceRole::kSniffer:
+      return QStringLiteral("Sniffer");
+  }
+  return QStringLiteral("Device");
+}
+
 }  // namespace
 
 GuiAdapter::GuiAdapter(controller::MainController& c, QObject* parent)
     : QObject(parent), controller_(c) {
   controller_.on_log = [this](const std::string& text) {
-    emit LogMessage(QString::fromStdString(text));
+    const QString message = QString::fromStdString(text);
+    if (connecting_ && message.startsWith(QStringLiteral("Connected on "))) {
+      return;
+    }
+    emit LogMessage(message);
   };
 
   controller_.on_ports = [this](const std::vector<controller::PortInfo>& in) {
@@ -87,11 +103,13 @@ GuiAdapter::GuiAdapter(controller::MainController& c, QObject* parent)
     device.device_type = QString::fromStdString(in.device_type);
     device.link = ToGui(in.link);
     device.health = dw::HealthState::kUnknown;
+    LogDeviceChange(device);
     emit DeviceChanged(device);
   };
 
   controller_.on_run_status = [this](const std::string& state,
                                      const std::string& message) {
+    LogRunState(QString::fromStdString(state));
     emit RunStatusChanged(QString::fromStdString(state),
                           QString::fromStdString(message));
   };
@@ -233,8 +251,10 @@ void GuiAdapter::RefreshPorts() { controller_.RefreshPorts(); }
 
 void GuiAdapter::Connect(devices_window::DeviceRole role, const QString& port,
                          int baud_rate, const QString& device_type) {
+  connecting_ = true;
   controller_.Connect(ToCore(role), port.toStdString(), baud_rate,
                       device_type.toStdString());
+  connecting_ = false;
 }
 
 void GuiAdapter::Remove(devices_window::DeviceRole role) {
@@ -255,6 +275,43 @@ void GuiAdapter::SetPacketsText(const QString& text) {
   }
   frames_per_test_ = std::max<std::uint64_t>(count, 1);
   controller_.SetPacketsText(text.toStdString());
+}
+
+void GuiAdapter::LogDeviceChange(const dw::DeviceInfo& device) {
+  const int key = static_cast<int>(device.role);
+  const dw::DeviceInfo before = last_devices_.value(key);
+  last_devices_[key] = device;
+  const bool was_connected = before.link == dw::LinkState::kConnected;
+  const bool is_connected = device.link == dw::LinkState::kConnected;
+  if (is_connected && !was_connected) {
+    emit LogMessage(RoleText(device.role) + QStringLiteral(" connected on ") +
+                    device.port);
+  } else if (was_connected && !is_connected) {
+    emit LogMessage(RoleText(device.role) +
+                    QStringLiteral(" disconnected from ") + before.port);
+  }
+}
+
+void GuiAdapter::LogRunState(const QString& state) {
+  const QString before = last_run_state_;
+  last_run_state_ = state;
+  if (state == before) {
+    return;
+  }
+  const bool was_active =
+      before == QStringLiteral("Running") || before == QStringLiteral("Paused");
+  const bool ended = state == QStringLiteral("Finished") ||
+                     state == QStringLiteral("Stopped") ||
+                     state == QStringLiteral("Failed");
+  if (state == QStringLiteral("Paused")) {
+    emit EventMessage(QStringLiteral("Run paused"));
+  } else if (state == QStringLiteral("Running")) {
+    emit EventMessage(before == QStringLiteral("Paused")
+                          ? QStringLiteral("Run resumed")
+                          : QStringLiteral("Run started"));
+  } else if (ended && !was_active) {
+    emit EventMessage(QStringLiteral("Run started"));
+  }
 }
 
 void GuiAdapter::ExitRun() { controller_.ExitRun(); }
@@ -295,6 +352,11 @@ void GuiAdapter::AttachMainWindow(main_window::MainWindow* window) const {
             failed ? QStringLiteral("ERROR") : QStringLiteral("INFO"),
             QStringLiteral("Controller"), message);
       });
+  QObject::connect(this, &GuiAdapter::EventMessage, window,
+                   [window](const QString& message) {
+                     window->AppendEvent(QStringLiteral("INFO"),
+                                         QStringLiteral("Run"), message);
+                   });
 }
 
 void GuiAdapter::AttachWindowController(
