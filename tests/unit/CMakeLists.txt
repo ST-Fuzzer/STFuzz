@@ -4,10 +4,17 @@ add_executable(unit_test SerDesUnit.cpp
   InjectorControllerUnit.cpp
   InjectorStm32WbSerialLinkUnit.cpp
   CampaignManagerUnit.cpp
+  InjectorFeedbackManagerUnit.cpp
   MainControllerUnit.cpp
 )
 target_link_libraries(unit_test PRIVATE stfuzz_test_main)
-target_link_libraries(unit_test PRIVATE stfuzz_utils stfuzz_adaptor stfuzz_core stfuzz_campaign stfuzz_main_controller)
+target_link_libraries(unit_test PRIVATE stfuzz_utils
+  stfuzz_adaptor 
+  stfuzz_core 
+  stfuzz_campaign 
+  stfuzz_main_controller 
+  stfuzz_feedback_manager
+)
 gtest_discover_tests(unit_test PROPERTIES LABELS unit)
 
 add_executable(gui_unit_test WindowControllerUnit.cpp 
