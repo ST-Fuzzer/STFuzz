@@ -71,10 +71,11 @@ constexpr auto kPortName = "/dev/ttyACM0";
 #endif
 
 constexpr std::size_t kCampaignCount = 10;
-constexpr std::size_t kPacketsPerCampaign = 50;
-constexpr std::size_t kSingleCampaignFrames = 500;
+constexpr std::size_t kPacketsPerCampaign = 500;
+constexpr std::size_t kSingleCampaignFrames = 10000;
 
 constexpr unsigned int kRandomSeed = 42;
+constexpr bool kRandomizeFcs = false;
 
 constexpr auto kPollInterval = std::chrono::milliseconds(50);
 constexpr auto kReportInterval = std::chrono::seconds(5);
@@ -105,8 +106,7 @@ class EnduranceMonitor final : public ISerialLinkSubscriber {
   void Update(FrameDirection direction, DeviceRole role,
               const std::string& frame) override;
 
-  bool RecordResult(const TestInfo& result, bool tx_ok,
-                    bool random_negative);
+  bool RecordResult(const TestInfo& result, bool tx_ok);
 
   void CheckTotals(std::size_t expected_campaigns);
   void Report(bool final = false);
@@ -123,7 +123,6 @@ class EnduranceMonitor final : public ISerialLinkSubscriber {
   std::size_t finished_ = 0;
   std::size_t processed_ = 0;
   std::size_t successful_ = 0;
-  std::size_t random_negative_ = 0;
   std::size_t failed_ = 0;
   std::size_t timeouts_ = 0;
   std::size_t previous_ = 0;
@@ -217,6 +216,9 @@ void RunEndurance(EnduranceMode mode) {
             << "\nCampaigns: " << campaigns
             << "\nFrames per campaign: " << packets
             << "\nTotal frames: " << total << "\nRandom seed: " << kRandomSeed
+            << "\nFCS mode: "
+            << (kRandomizeFcs ? "Randomized (manual injector CRC)"
+                              : "Automatic (injector CRC)")
             << "\n======================================\n";
 
   std::mt19937 generator(kRandomSeed);
@@ -285,6 +287,12 @@ std::vector<std::string> GenerateFrames(
       frame << ",0x" << std::setw(2) << byte(generator);
     }
 
+    if (kRandomizeFcs) {
+      for (int j = 0; j < kFcsSize; ++j) {
+        frame << ",0x" << std::setw(2) << byte(generator);
+      }
+    }
+
     frames.push_back(frame.str());
 
     sequence = (sequence + 1U) % 256U;
@@ -318,28 +326,17 @@ void RunCampaign(MainController& controller, CampaignManager& campaign,
 
     const std::size_t index = received++;
     ASSERT_LT(index, frames.size());
-    EXPECT_EQ(result.number, index + 1);
-    EXPECT_EQ(result.frame, frames[index]);
+   EXPECT_EQ(result.number, index + 1);
+   EXPECT_EQ(result.frame, frames[index]);
 
-    const bool tx_ok = CheckTxFeedback(result);
-    bool random_negative = false;
+  const bool tx_ok =
+    result.number == index + 1 &&
+    result.frame == frames[index] &&
+    CheckTxFeedback(result);
 
-    if (index % kFrameGroupSize >= kStructuredFrameCount &&
-        result.status == "Response" && !tx_ok) {
-      const auto entry = result.feedback.find("fb_result");
-      if (entry != result.feedback.end()) {
-        int code = 0;
-        const char* end = entry->second.data() + entry->second.size();
-        const auto parsed = std::from_chars(entry->second.data(), end, code);
-        random_negative =
-            parsed.ec == std::errc{} && parsed.ptr == end && code != 0;
-      }
-    }
-
-    EXPECT_TRUE(monitor.RecordResult(result, tx_ok, random_negative))
-        << "Missing serial write timestamp";
+  EXPECT_TRUE(monitor.RecordResult(result, tx_ok))
+    << "Missing serial write timestamp";
   };
-
   std::string packets;
 
   for (const auto& frame : frames) {
@@ -366,7 +363,7 @@ void RunCampaign(MainController& controller, CampaignManager& campaign,
     monitor.Report();
 
     if (campaign.State() != CampaignState::kRunning) {
-    break;
+      break;
     }
 
     if (Clock::now() - last_progress > kProgressTimeout) {
@@ -461,7 +458,7 @@ void EnduranceMonitor::Start() {
   std::cout << '\n'
             << std::setw(12) << "Elapsed(s)" << std::setw(12) << "Campaigns"
             << std::setw(12) << "Processed" << std::setw(12) << "Progress(%)"
-            << std::setw(12) << "Random neg" << std::setw(10) << "Errors"
+            << std::setw(10) << "Errors"
             << std::setw(10) << "Timeouts"
             << std::setw(10) << "FPS" << std::setw(12) << "RAM(MiB)" << '\n'
             << std::flush;
@@ -486,15 +483,12 @@ void EnduranceMonitor::Update(FrameDirection direction, DeviceRole role,
   send_times_.push_back(Clock::now());
 }
 
-bool EnduranceMonitor::RecordResult(const TestInfo& result, bool tx_ok,
-                                    bool random_negative) {
+bool EnduranceMonitor::RecordResult(const TestInfo& result, bool tx_ok) {
   ++processed_;
   if (result.status == "Response" && tx_ok) {
     ++successful_;
   } else if (result.status == "Timeout") {
     ++timeouts_;
-  } else if (random_negative) {
-    ++random_negative_;
   } else {
     ++failed_;
   }
@@ -570,7 +564,7 @@ void EnduranceMonitor::Report(bool final) {
 
     output << std::setw(12) << elapsed << std::setw(12) << campaigns_
            << std::setw(12) << processed_ << std::setw(12) << progress
-           << std::setw(12) << random_negative_ << std::setw(10) << failed_
+           << std::setw(10) << failed_
            << std::setw(10) << timeouts_
            << std::setw(10) << fps << std::setw(12) << FormatValue(memory)
            << '\n';
@@ -594,8 +588,7 @@ void EnduranceMonitor::Report(bool final) {
            << "Planned frames:        " << planned_ << '\n'
            << "Processed frames:      " << processed_ << '\n'
            << "Successful TX:         " << successful_ << '\n'
-           << "Random negative TX:    " << random_negative_ << '\n'
-           << "Unexpected errors:     " << failed_ << '\n'
+           << "Failed frames:         " << failed_ << '\n'
            << "Timeouts:              " << timeouts_ << '\n'
            << "Completion:            " << progress << "%\n"
            << "Average throughput:    " << throughput << " frames/s\n"
@@ -619,3 +612,4 @@ void EnduranceMonitor::Report(bool final) {
 }  // namespace
 }  // namespace controller
 }  // namespace stfuzz
+
