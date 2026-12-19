@@ -94,6 +94,11 @@ QPushButton:disabled { color: #a9b4c3; background: #f6f8fb; }
 QPushButton#step { text-align: left; padding: 6px 10px; }
 QPushButton#step:disabled QLabel { color: #a9b4c3; }
 QComboBox { background: white; color: #1b2a41; border: 1px solid #c9d3e0; padding: 1px 6px; }
+QComboBox QAbstractItemView { background: white; color: #1b2a41;
+                              border: 1px solid #c9d3e0; outline: 0;
+                              selection-background-color: #3cb4e6;
+                              selection-color: #03234b; }
+QComboBox QAbstractItemView::item { min-height: 22px; padding-left: 6px; }
 QTreeWidget { border: none; background: white; color: #1b2a41; }
 QHeaderView::section { background: #f3f6fa; border: none; padding: 3px 6px; color: #5b6b82; }
 QProgressBar { border: 1px solid #c9d3e0; background: #eef2f7; max-height: 10px; }
