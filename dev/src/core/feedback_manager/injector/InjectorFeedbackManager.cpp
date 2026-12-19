@@ -3,6 +3,7 @@
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <cstdint>
 #include <sstream>
 #include <string>
 #include <variant>
@@ -19,7 +20,7 @@ namespace feedback_manager {
 namespace {
 
 /** @brief Timeout used when `fb_timeout_ms` is missing or invalid. */
-constexpr long long kDefaultTimeoutMs = 3000;
+constexpr int64_t kDefaultTimeoutMs = 3000;
 
 /** @brief Config key of the line that ends a reply. */
 constexpr const char* kResultKey = "fb_result";
@@ -52,7 +53,7 @@ InjectorFeedbackManager::InjectorFeedbackManager(
   if (it == config_.end()) {
     return;
   }
-  long long ms = 0;
+  int64_t ms = 0;
   const char* begin = it->second.data();
   const char* end = begin + it->second.size();
   if (std::from_chars(begin, end, ms).ec == std::errc() && ms > 0) {
