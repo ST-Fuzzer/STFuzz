@@ -233,7 +233,7 @@ TEST_F(InjectorStm32WbSerialLinkTest, SendAndWritesDataAndNotifiesSubscribers) {
 
   // ensure the data was written into the pipe
   constexpr std::size_t kBufferSize = 64;
-  EXPECT_EQ(ReadSome(read_pipe_, kBufferSize), payload);
+  EXPECT_EQ(ReadSome(read_pipe_, kBufferSize), "\n" + payload + "\r");
 
   // ensure NotifyFrame was called correctly
   ASSERT_EQ(sub.events.size(), 1U);
@@ -270,7 +270,7 @@ TEST_F(InjectorStm32WbSerialLinkTest,
   InjectorStm32WbSerialLink link;
   link.Attach(write_pipe_);
   ASSERT_EQ(link.Send(DeviceRole::kInjector, "BEFORE_DETACH"), ErrorCode::kOk);
-  EXPECT_EQ(ReadSome(read_pipe_, 64), "BEFORE_DETACH");
+  EXPECT_EQ(ReadSome(read_pipe_, 64), "\nBEFORE_DETACH\r");
 
   link.Detach(write_pipe_);
   std::string frame;
@@ -401,7 +401,7 @@ TEST_F(InjectorStm32WbSerialLinkTest,
   ASSERT_EQ(sub.events.size(), 2U);
   EXPECT_EQ(sub.events[0].frame, "FIRST_SESSION");
   EXPECT_EQ(sub.events[1].frame, "SECOND_SESSION");
-  EXPECT_EQ(ReadSome(read_pipe_2, 64), "SECOND_SESSION");
+  EXPECT_EQ(ReadSome(read_pipe_2, 64), "\nSECOND_SESSION\r");
 
   CloseTestHandle(read_pipe_2);
   CloseTestHandle(write_pipe_2);
@@ -414,12 +414,14 @@ TEST_F(InjectorStm32WbSerialLinkTest, ReceiveHandlesExactChunkSizeMultiple) {
   void* file_handle = OpenTempFile();
   ASSERT_NE(file_handle, nullptr);
 
+  InjectorStm32WbSerialLink link;
+  link.Attach(file_handle);
+  ASSERT_TRUE(Rewind(file_handle));
+
   const std::string large_frame(2048, 'A');
   ASSERT_TRUE(WriteAll(file_handle, large_frame));
   ASSERT_TRUE(Rewind(file_handle));
 
-  InjectorStm32WbSerialLink link;
-  link.Attach(file_handle);
   std::string received_frame;
   EXPECT_EQ(link.Receive(DeviceRole::kDut, &received_frame), ErrorCode::kOk);
   EXPECT_EQ(received_frame.size(), 2048U);
@@ -463,7 +465,7 @@ TEST_F(InjectorStm32WbSerialLinkTest, DetachIgnoresMismatchedOrNullHandle) {
 
   EXPECT_EQ(link.Send(DeviceRole::kInjector, "STILL_CONNECTED"),
             ErrorCode::kOk);
-  EXPECT_EQ(ReadSome(read_pipe_, 64), "STILL_CONNECTED");
+  EXPECT_EQ(ReadSome(read_pipe_, 64), "\nSTILL_CONNECTED\r");
 }
 
 TEST_F(InjectorStm32WbSerialLinkTest,

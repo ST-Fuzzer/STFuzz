@@ -2,7 +2,9 @@
 
 #include <QtCore/qnamespace.h>
 #include <QtCore/qstring.h>
+#include <QtCore/qtimer.h>
 #include <QtGui/qevent.h>
+#include <QtGui/qscreen.h>
 #include <QtGui/qwindow.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qdialog.h>
@@ -10,6 +12,8 @@
 #include <QtWidgets/qlabel.h>
 #include <QtWidgets/qpushbutton.h>
 #include <QtWidgets/qwidget.h>
+
+#include <algorithm>
 
 #include "gui/GuiStyle.hpp"
 
@@ -31,10 +35,12 @@ using style::Text;
 
 FramedDialog::FramedDialog(const QString& title, const QString& style_sheet,
                            QWidget* parent)
-    : QDialog(parent, Qt::Dialog | Qt::FramelessWindowHint),
+    : QDialog(parent, Qt::Window | Qt::FramelessWindowHint |
+                          Qt::WindowMinimizeButtonHint),
       title_bar_(new QFrame),
       close_button_(new QPushButton(Text("\u00d7"))) {
   setStyleSheet(Text(style::FramedDialogSheet()) + style_sheet);
+  setWindowTitle(title);
 
   title_bar_->setObjectName(Text("title_bar"));
   title_bar_->setFixedHeight(kTitleBarHeight);
@@ -47,14 +53,21 @@ FramedDialog::FramedDialog(const QString& title, const QString& style_sheet,
   close_button_->setFixedSize(kTitleBarHeight, kTitleBarHeight);
   close_button_->setCursor(Qt::PointingHandCursor);
 
+  auto* min_button = new QPushButton(Text("\u2013"));
+  min_button->setObjectName(Text("title_min"));
+  min_button->setFixedSize(kTitleBarHeight, kTitleBarHeight);
+  min_button->setCursor(Qt::PointingHandCursor);
+
   auto* spacer = new QWidget;
-  spacer->setFixedWidth(kTitleBarHeight);
+  spacer->setFixedWidth(2 * kTitleBarHeight);
 
   auto* title_layout = new QHBoxLayout(title_bar_);
   title_layout->setContentsMargins(0, 0, 0, 0);
   title_layout->setSpacing(0);
   title_layout->addWidget(spacer);
   title_layout->addWidget(title_text, 1);
+  title_layout->addWidget(min_button);
+
   title_layout->addWidget(close_button_);
 
   body_ = new QWidget;
@@ -71,6 +84,7 @@ FramedDialog::FramedDialog(const QString& title, const QString& style_sheet,
 
   connect(close_button_, &QPushButton::clicked, this,
           &FramedDialog::CloseRequested);
+  connect(min_button, &QPushButton::clicked, this, [this] { showMinimized(); });
 }
 
 void FramedDialog::SetViewOnly(bool view_only) {
@@ -80,6 +94,27 @@ void FramedDialog::SetViewOnly(bool view_only) {
 void FramedDialog::showEvent(QShowEvent* event) {
   QDialog::showEvent(event);
   ShowDim();
+  if (!event->spontaneous()) {
+    QTimer::singleShot(0, this, [this] { CenterOnAnchor(); });
+  }
+}
+
+void FramedDialog::CenterOnAnchor() {
+  const QWidget* anchor = anchor_ != nullptr ? anchor_ : parentWidget();
+  const bool use_anchor =
+      anchor != nullptr && anchor->isVisible() && !anchor->isMinimized();
+  const QScreen* target = use_anchor ? anchor->screen() : screen();
+  if (target == nullptr) {
+    return;
+  }
+  const QRect bounds = target->availableGeometry();
+  const QRect area = use_anchor ? anchor->frameGeometry() : bounds;
+  const QSize size = frameGeometry().size();
+  const int x = area.center().x() - size.width() / 2;
+  const int y = area.center().y() - size.height() / 2;
+  move(
+      std::max(bounds.left(), std::min(x, bounds.right() - size.width() + 1)),
+      std::max(bounds.top(), std::min(y, bounds.bottom() - size.height() + 1)));
 }
 
 void FramedDialog::hideEvent(QHideEvent* event) {

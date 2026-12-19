@@ -241,8 +241,15 @@ TEST_F(AdaptorDeviceManagerIntTest, SendSerializedFrame) {
   ASSERT_EQ(controller.Send({ErrorCode::kOk, payload}), ErrorCode::kOk);
 
   constexpr std::size_t kBufferSize = 256;
+  constexpr int kMinChannel = 11;
+  constexpr int kMaxChannel = 26;
 
-  EXPECT_EQ(ReadSome(read_pipe_, kBufferSize), "CH=15;DATA=DEADBEEF");
+  const int channel_num = std::stoi(channel);
+  EXPECT_GE(channel_num, kMinChannel);
+  EXPECT_LE(channel_num, kMaxChannel);
+
+  EXPECT_EQ(ReadSome(read_pipe_, kBufferSize),
+            "\nCH=" + channel + ";DATA=DEADBEEF\r");
 }
 
 TEST_F(AdaptorDeviceManagerIntTest, ReceiveDeserializedFrame) {

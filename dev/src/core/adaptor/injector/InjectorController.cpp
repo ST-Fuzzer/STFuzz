@@ -78,6 +78,18 @@ stfuzz::utils::ErrorCode InjectorController::Send(
   return link_.Send(kInjectorRole, frame);
 }
 
+stfuzz::utils::ErrorCode InjectorController::Receive(AdaptorMessage& message) {
+  std::string frame;
+  const stfuzz::utils::ErrorCode result = link_.Receive(kInjectorRole, &frame);
+  if (result != stfuzz::utils::ErrorCode::kOk) {
+    return result;
+  }
+
+  message.code = stfuzz::utils::ErrorCode::kOk;
+  message.data = std::move(frame);
+  return stfuzz::utils::ErrorCode::kOk;
+}
+
 void InjectorController::Update(device_manager::FrameDirection direction,
                                 device_manager::DeviceRole role,
                                 const std::string& frame) {

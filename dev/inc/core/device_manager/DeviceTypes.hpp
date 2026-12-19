@@ -22,7 +22,7 @@ struct DeviceState {
   DeviceRole role = DeviceRole::kNone;
   DeviceHealth health = DeviceHealth::kUnknown;
   ConnectionState connection_state = ConnectionState::kDisconnected;
-  std::uint32_t baud_rate = 115200;
+  std::uint32_t baud_rate = 921600;
 };
 
 }  // namespace device_manager

@@ -9,6 +9,13 @@ namespace campaign {
 
 using utils::ErrorCode;
 
+namespace {
+
+/** @brief Upper bound of reads when discarding old input. */
+constexpr int kMaxDrainReads = 1000;
+
+}  // namespace
+
 ErrorCode CampaignManager::Start(std::vector<std::string> frames) {
   if (frames.empty() ||
       std::any_of(frames.begin(), frames.end(),
@@ -23,9 +30,12 @@ ErrorCode CampaignManager::Start(std::vector<std::string> frames) {
       return ErrorCode::kInvalidState;
     }
     state_ = CampaignState::kRunning;
-    stats_ = {frames.size(), 0, 0};
+    stats_ = {};
+    stats_.total = frames.size();
+    results_.clear();
     old = std::move(worker_);
   }
+  // The previous worker has already ended its run. Join it outside the lock.
   if (old.joinable()) {
     old.join();
   }
@@ -63,6 +73,7 @@ ErrorCode CampaignManager::Stop() {
     }
     old = std::move(worker_);
   }
+  // Wake a paused worker so it sees the stop request.
   cv_.notify_all();
   if (old.joinable()) {
     old.join();
@@ -80,8 +91,19 @@ CampaignStats CampaignManager::Stats() const {
   return stats_;
 }
 
+std::vector<TestResult> CampaignManager::TakeResults() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  std::vector<TestResult> taken;
+  taken.swap(results_);
+  return taken;
+}
+
 void CampaignManager::Run(std::vector<std::string> frames) {
+  uint64_t number = 0;
+  // Old input is discarded at the start and after a test without feedback.
+  bool drain = true;
   for (std::string& frame : frames) {
+    // Block while paused, then bail out if stopped.
     {
       std::unique_lock<std::mutex> lock(mutex_);
       cv_.wait(lock, [this] { return state_ != CampaignState::kPaused; });
@@ -90,18 +112,67 @@ void CampaignManager::Run(std::vector<std::string> frames) {
       }
     }
 
+    // Receive() returns kTimeout only after about a second of silence, so
+    // draining before every frame would slow every test down by that much.
+    if (drain) {
+      adaptor::AdaptorMessage old;
+      for (int i = 0; i < kMaxDrainReads && utils::IsOk(adaptor_.Receive(old));
+           ++i) {
+      }
+      drain = false;
+    }
+
+    TestResult result;
+    result.number = ++number;
+    result.frame = std::move(frame);
+
+    // Send and collect without holding the lock so Pause() and Stop() stay
+    // responsive.
     adaptor::AdaptorMessage message;
-    message.data = std::move(frame);
-    const ErrorCode code = adaptor_.Send(message);
+    message.data = result.frame;
+    ErrorCode code = adaptor_.Send(message);
+    const bool sent = utils::IsOk(code);
+    if (sent) {
+      code = feedback_.Collect(result.feedback);
+      if (utils::IsOk(code)) {
+        result.status = TestStatus::kResponse;
+      } else if (code == ErrorCode::kTimeout) {
+        result.status = TestStatus::kTimeout;
+      } else {
+        result.status = TestStatus::kError;
+      }
+    } else {
+      result.status = TestStatus::kSendFailed;
+    }
+    drain = result.status == TestStatus::kTimeout ||
+            result.status == TestStatus::kError;
+
+    // These errors mean the device is gone, so further tests cannot succeed.
+    const bool fatal =
+        code == ErrorCode::kWriteFailed || code == ErrorCode::kReadFailed ||
+        code == ErrorCode::kPortNotOpen || code == ErrorCode::kRoleNotAssigned;
 
     std::lock_guard<std::mutex> lock(mutex_);
-    if (utils::IsOk(code)) {
+    if (sent) {
       ++stats_.sent;
-      continue;
+    } else {
+      ++stats_.failed;
     }
-    ++stats_.failed;
-    if (code == ErrorCode::kWriteFailed || code == ErrorCode::kPortNotOpen ||
-        code == ErrorCode::kRoleNotAssigned) {
+    switch (result.status) {
+      case TestStatus::kResponse:
+        ++stats_.responses;
+        break;
+      case TestStatus::kTimeout:
+        ++stats_.timeouts;
+        break;
+      case TestStatus::kError:
+        ++stats_.errors;
+        break;
+      case TestStatus::kSendFailed:
+        break;
+    }
+    results_.push_back(std::move(result));
+    if (fatal) {
       state_ = CampaignState::kFailed;
       return;
     }

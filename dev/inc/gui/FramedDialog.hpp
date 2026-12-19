@@ -23,6 +23,7 @@ class FramedDialog : public QDialog {
                QWidget* parent = nullptr);
 
   void SetViewOnly(bool view_only);
+  void SetAnchor(QWidget* anchor) { anchor_ = anchor; }
 
  signals:
   void CloseRequested();
@@ -37,12 +38,14 @@ class FramedDialog : public QDialog {
  private:
   void ShowDim();
   void HideDim();
+  void CenterOnAnchor();
 
   QFrame* title_bar_;
   QPushButton* close_button_;
   QWidget* body_ = nullptr;
   QVBoxLayout* body_layout_ = nullptr;
   QWidget* dim_overlay_ = nullptr;
+  QWidget* anchor_ = nullptr;
 };
 
 }  // namespace framed_dialog

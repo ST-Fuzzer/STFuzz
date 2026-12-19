@@ -20,7 +20,7 @@ namespace main_window {
 namespace {
 
 void ClickMessageBox(QMessageBox::ButtonRole role) {
-  QTimer::singleShot(0, [role]() {
+  QTimer::singleShot(0, [role] {
     for (QWidget* widget : QApplication::topLevelWidgets()) {
       auto* box = qobject_cast<QMessageBox*>(widget);
       if (box == nullptr || !box->isVisible()) {
@@ -256,7 +256,11 @@ TEST_F(MainWindowTest, CampaignLifecycleAndAutoRunLog) {
   window_.SetStepState(Step::kPacketsConfiguration, StepState::kDone);
   window_.SetPacketsText(QString::fromUtf8("PKT 0x01,0x02\nPKT 0xAA,0xBB\n"));
 
-  // Starting campaign locks Packets step and auto-logs test #1.
+  // Add an old entry first to verify starting a campaign clears the run log.
+  window_.AppendTest(QString::fromUtf8("1"), QString::fromUtf8("Passed"));
+  ASSERT_EQ(run_tree->topLevelItemCount(), 1);
+
+  // Starting campaign locks Packets step and clears previous run log entries.
   window_.SetRunStatus(QString::fromUtf8("Running"),
                        QString::fromUtf8("Running..."));
   window_.SetCampaignControls(false, true, false, true);
@@ -265,20 +269,63 @@ TEST_F(MainWindowTest, CampaignLifecycleAndAutoRunLog) {
   EXPECT_TRUE(pause_btn->isEnabled());
   EXPECT_TRUE(stop_btn->isEnabled());
   EXPECT_FALSE(packets_step->isEnabled());
-  ASSERT_EQ(run_tree->topLevelItemCount(), 1);
-  EXPECT_EQ(run_tree->topLevelItem(0)->text(2), QString::fromUtf8("Running"));
+  EXPECT_EQ(run_tree->topLevelItemCount(), 0);
 
-  // Expanding auto-logged test populates its steps.
-  run_tree->topLevelItem(0)->setExpanded(true);
-  EXPECT_EQ(run_tree->topLevelItem(0)->childCount(), 2);
-
-  // Ending campaign unlocks Packets step and updates top test status.
+  // Ending campaign unlocks Packets step.
   window_.SetRunStatus(QString::fromUtf8("Finished"),
                        QString::fromUtf8("Done."));
   window_.SetCampaignControls(true, false, false, false);
 
   EXPECT_TRUE(packets_step->isEnabled());
-  EXPECT_EQ(run_tree->topLevelItem(0)->text(2), QString::fromUtf8("Finished"));
+}
+
+TEST_F(MainWindowTest, RunLogAppendExpandAndClear) {
+  auto* run_tree = Tree("run_tree");
+  auto* count_label = Label("run_log_count");
+  auto* empty_label = Label("run_log_empty");
+  ASSERT_NE(run_tree, nullptr);
+  ASSERT_NE(count_label, nullptr);
+  ASSERT_NE(empty_label, nullptr);
+
+  EXPECT_EQ(run_tree->topLevelItemCount(), 0);
+  EXPECT_FALSE(empty_label->isHidden());
+
+  TestRecord record;
+  record.number = QString::fromUtf8("1");
+  record.status = QString::fromUtf8("Passed");
+
+  TestStep step1;
+  step1.sent.bytes = QByteArray::fromHex("0C0108");
+  step1.show_response = true;
+  step1.has_response = true;
+  step1.response.bytes = QByteArray::fromHex("0102");
+
+  TestStep step2;
+  step2.sent.bytes = QByteArray::fromHex("AABB");
+  step2.show_response = true;
+  step2.has_response = false;
+
+  record.steps.push_back(step1);
+  record.steps.push_back(step2);
+
+  window_.AppendTest(record);
+
+  ASSERT_EQ(run_tree->topLevelItemCount(), 1);
+  EXPECT_TRUE(count_label->text().contains(QString::fromUtf8("1")));
+  EXPECT_TRUE(empty_label->isHidden());
+
+  // Expanding the row populates its step children and their packet details.
+  auto* item = run_tree->topLevelItem(0);
+  item->setExpanded(true);
+  ASSERT_EQ(item->childCount(), 2);
+  EXPECT_EQ(item->child(0)->childCount(), 2);
+  EXPECT_EQ(item->child(1)->childCount(), 2);
+
+  window_.ClearRunLog();
+
+  EXPECT_EQ(run_tree->topLevelItemCount(), 0);
+  EXPECT_TRUE(count_label->text().contains(QString::fromUtf8("0")));
+  EXPECT_FALSE(empty_label->isHidden());
 }
 
 TEST_F(MainWindowTest, PanelsSmokeTest) {
@@ -321,7 +368,7 @@ TEST_F(MainWindowTest, PanelsSmokeTest) {
 
   window_.AppendEvent(QString::fromUtf8("ERROR"), QString::fromUtf8("App"),
                       QString::fromUtf8("Failed"));
-  EXPECT_EQ(event_tree->topLevelItemCount(), 3);
+  EXPECT_EQ(event_tree->topLevelItemCount(), 1);
 }
 
 TEST_F(MainWindowTest, ExitRun) {
