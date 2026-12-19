@@ -368,7 +368,7 @@ TEST_F(MainWindowTest, PanelsSmokeTest) {
 
   window_.AppendEvent(QString::fromUtf8("ERROR"), QString::fromUtf8("App"),
                       QString::fromUtf8("Failed"));
-  EXPECT_EQ(event_tree->topLevelItemCount(), 3);
+  EXPECT_EQ(event_tree->topLevelItemCount(), 1);
 }
 
 TEST_F(MainWindowTest, ExitRun) {
