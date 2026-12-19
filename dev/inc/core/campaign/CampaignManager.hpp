@@ -27,15 +27,15 @@ enum class CampaignState {
   kPaused,    ///< Waiting for Resume().
   kStopped,   ///< Ended by Stop().
   kFinished,  ///< All frames were processed.
-  kFailed     ///< Ended by a fatal send or receive error.
+  kFailed,    ///< Ended by a fatal send or receive error.
 };
 
 /** @brief Outcome of one test (one frame). */
 enum class TestStatus {
-  kResponse,   ///< The frame was sent and a complete feedback was collected.
-  kTimeout,    ///< The frame was sent but no complete feedback arrived.
-  kError,      ///< The frame was sent but collecting the feedback failed.
-  kSendFailed  ///< The frame could not be sent.
+  kResponse,    ///< The frame was sent and a complete feedback was collected.
+  kTimeout,     ///< The frame was sent but no complete feedback arrived.
+  kError,       ///< The frame was sent but collecting the feedback failed.
+  kSendFailed,  ///< The frame could not be sent.
 };
 
 /** @brief Progress counters of a campaign. */

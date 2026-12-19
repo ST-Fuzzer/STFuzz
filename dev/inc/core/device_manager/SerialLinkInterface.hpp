@@ -33,7 +33,7 @@ class ISerialLink {
     if (subscriber == nullptr) {
       return;
     }
-    std::lock_guard<std::mutex> lock(subscribers_mutex_);
+    std::scoped_lock lock(subscribers_mutex_);
     if (std::find(subscribers_.begin(), subscribers_.end(), subscriber) ==
         subscribers_.end()) {
       subscribers_.push_back(subscriber);
@@ -41,7 +41,7 @@ class ISerialLink {
   }
 
   void Unsubscribe(ISerialLinkSubscriber* subscriber) {
-    std::lock_guard<std::mutex> lock(subscribers_mutex_);
+    std::scoped_lock lock(subscribers_mutex_);
     subscribers_.erase(
         std::remove(subscribers_.begin(), subscribers_.end(), subscriber),
         subscribers_.end());
@@ -52,7 +52,7 @@ class ISerialLink {
                    const std::string& frame) {
     std::vector<ISerialLinkSubscriber*> snapshot;
     {
-      std::lock_guard<std::mutex> lock(subscribers_mutex_);
+      std::scoped_lock lock(subscribers_mutex_);
       snapshot = subscribers_;
     }
     for (ISerialLinkSubscriber* subscriber : snapshot) {

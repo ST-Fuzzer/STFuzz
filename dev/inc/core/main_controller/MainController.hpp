@@ -24,7 +24,7 @@ namespace controller {
 enum class LinkState {
   kDisconnected,  ///< No port is connected to the role.
   kConnected,     ///< A port is open for the role.
-  kNotUsed        ///< The role is optional and not in use.
+  kNotUsed,       ///< The role is optional and not in use.
 };
 
 /** @brief A serial port found by a scan, as shown to the GUI. */
@@ -192,7 +192,7 @@ class MainController {
 
  private:
   /** @brief True while the campaign is running or paused. */
-  bool Active() const;
+  [[nodiscard]] bool Active() const;
 
   /** @brief Reports the enabled state of the controls through `on_controls`. */
   void UpdateControls();
