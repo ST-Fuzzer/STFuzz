@@ -51,7 +51,9 @@ class GuiAdapter : public QObject {
                        bool can_stop);
   void ProgressChanged(quint64 done, quint64 total);
   void ResultsChanged(const main_window::Results& results);
-  void TestFinished(const main_window::TestRecord& test);
+  void TestStepFinished(const QString& number,
+                        const main_window::TestStep& step,
+                        const QString& status);
 
  private:
   controller::MainController& controller_;
@@ -59,7 +61,7 @@ class GuiAdapter : public QObject {
   void OnFrameFinished(
       std::uint64_t number, const std::string& status, const std::string& frame,
       const std::unordered_map<std::string, std::string>& feedback);
-  main_window::TestRecord current_test_;
+
   std::uint64_t frames_per_test_ = 1;
   std::uint64_t steps_in_test_ = 0;
   std::string worst_status_;

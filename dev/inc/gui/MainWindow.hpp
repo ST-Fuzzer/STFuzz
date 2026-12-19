@@ -51,6 +51,7 @@ struct PacketLayer {
 struct PacketView {
   QByteArray bytes;
   QList<PacketLayer> layers;
+  QString decimal;
 };
 
 struct TestStep {
@@ -94,6 +95,8 @@ class MainWindow : public QMainWindow {
                  const QString& health);
   void AppendTest(const QString& test_number, const QString& status);
   void AppendTest(const TestRecord& test);
+  void AppendTestStep(const QString& test_number, const TestStep& step,
+                      const QString& status);
   void ClearRunLog();
   void AppendEvent(const QString& level, const QString& source,
                    const QString& message);

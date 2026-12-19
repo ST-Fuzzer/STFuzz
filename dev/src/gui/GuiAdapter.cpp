@@ -120,8 +120,12 @@ GuiAdapter::GuiAdapter(controller::MainController& c, QObject* parent)
   };
 
   controller_.on_results = [this](const controller::ResultsInfo& in) {
+    test_counts_.responses = in.responses;
+    test_counts_.errors = in.errors;
+    test_counts_.timeouts = in.timeouts;
     emit ProgressChanged(in.done / frames_per_test_,
                          in.total / frames_per_test_);
+    emit ResultsChanged(test_counts_);
   };
 
   controller_.on_test = [this](const controller::TestInfo& in) {
@@ -174,6 +178,12 @@ bool ParseBytes(const std::string& text, QByteArray& bytes) {
   return !bytes.isEmpty();
 }
 
+bool ParseDecimalByte(const std::string& text, unsigned int& value) {
+  bool ok = false;
+  value = QString::fromStdString(text).trimmed().toUInt(&ok);
+  return ok && value <= kMaxByte;
+}
+
 main_window::TestStep StepFromFrame(
     const std::string& frame,
     const std::unordered_map<std::string, std::string>& feedback) {
@@ -182,6 +192,14 @@ main_window::TestStep StepFromFrame(
   const std::map<std::string, std::string> ordered(feedback.begin(),
                                                    feedback.end());
   for (const auto& [key, value] : ordered) {
+    unsigned int result = 0;
+    if (!step.has_response && key == "fb_result" &&
+        ParseDecimalByte(value, result)) {
+      step.response.bytes = QByteArray(1, static_cast<char>(result));
+      step.response.decimal = QString::number(result);
+      step.has_response = true;
+      continue;
+    }
     QByteArray bytes;
     if (!step.has_response && ParseBytes(value, bytes)) {
       step.response.bytes = bytes;
@@ -218,31 +236,22 @@ void GuiAdapter::OnFrameFinished(
   if (number == 1) {
     steps_in_test_ = 0;
     worst_status_.clear();
-    test_counts_ = main_window::Results{};
-    current_test_ = main_window::TestRecord{};
+    test_counts_.done = 0;
   }
   if (steps_in_test_ == 0 || StatusRank(status) > StatusRank(worst_status_)) {
     worst_status_ = status;
   }
-  current_test_.steps.append(StepFromFrame(frame, feedback));
   ++steps_in_test_;
-  if (steps_in_test_ < frames_per_test_) {
+  const bool test_done = steps_in_test_ >= frames_per_test_;
+  emit TestStepFinished(QString::number(test_counts_.done + 1),
+                        StepFromFrame(frame, feedback),
+                        test_done ? QString::fromStdString(worst_status_)
+                                  : QStringLiteral("Running"));
+  if (!test_done) {
     return;
   }
-  const int rank = StatusRank(worst_status_);
   ++test_counts_.done;
-  if (rank >= kRankError) {
-    ++test_counts_.errors;
-  } else if (rank == kRankTimeout) {
-    ++test_counts_.timeouts;
-  } else {
-    ++test_counts_.responses;
-  }
-  current_test_.number = QString::number(test_counts_.done);
-  current_test_.status = QString::fromStdString(worst_status_);
-  emit TestFinished(current_test_);
   emit ResultsChanged(test_counts_);
-  current_test_ = main_window::TestRecord{};
   steps_in_test_ = 0;
   worst_status_.clear();
 }
@@ -340,10 +349,8 @@ void GuiAdapter::AttachMainWindow(main_window::MainWindow* window) const {
                    &MainWin::SetProgress);
   QObject::connect(this, &GuiAdapter::ResultsChanged, window,
                    &MainWin::SetResults);
-  QObject::connect(this, &GuiAdapter::TestFinished, window,
-                   [window](const main_window::TestRecord& test) {
-                     window->AppendTest(test);
-                   });
+  QObject::connect(this, &GuiAdapter::TestStepFinished, window,
+                   &MainWin::AppendTestStep);
   QObject::connect(
       this, &GuiAdapter::LogMessage, window, [window](const QString& message) {
         const bool failed =

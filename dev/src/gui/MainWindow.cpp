@@ -258,7 +258,8 @@ QList<PacketLayer> MacLayers(const QByteArray& packet) {
   return {reader.layer};
 }
 
-QString PacketSummary(const QByteArray& bytes) {
+QString PacketSummary(const QByteArray& bytes,
+                      const QString& decimal = QString()) {
   if (bytes.isEmpty()) {
     return Dash();
   }
@@ -266,6 +267,9 @@ QString PacketSummary(const QByteArray& bytes) {
   QString text = HexText(bytes, shown);
   if (shown < bytes.size()) {
     text += Text(" ...");
+  }
+  if (!decimal.isEmpty()) {
+    text += Text(" = ") + decimal;
   }
   return text + Text(" (%1 bytes)").arg(bytes.size());
 }
@@ -278,8 +282,8 @@ QTreeWidgetItem* AddRow(QTreeWidgetItem* parent, const QString& text) {
 
 void AddPacket(QTreeWidgetItem* parent, const QString& title,
                const PacketView& packet) {
-  QTreeWidgetItem* row =
-      AddRow(parent, title + Text(": ") + PacketSummary(packet.bytes));
+  QTreeWidgetItem* row = AddRow(
+      parent, title + Text(": ") + PacketSummary(packet.bytes, packet.decimal));
   if (packet.bytes.isEmpty()) {
     return;
   }
@@ -296,27 +300,32 @@ void AddPacket(QTreeWidgetItem* parent, const QString& title,
   }
 }
 
+void AddStep(QTreeWidgetItem* test_item, const TestStep& step,
+             qsizetype number) {
+  QTreeWidgetItem* step_row = AddRow(test_item, Text("Step %1").arg(number));
+  AddPacket(step_row, Text("Packet sent"), step.sent);
+  if (step.show_response && step.has_response) {
+    AddPacket(step_row, Text("Response received"), step.response);
+  } else if (step.show_response && step.response_lines.isEmpty()) {
+    AddRow(step_row, Text("Response received: No response"));
+  }
+  if (step.show_response && !step.response_lines.isEmpty()) {
+    QTreeWidgetItem* details =
+        AddRow(step_row, step.has_response ? Text("Feedback")
+                                           : Text("Response received"));
+    for (const QString& line : step.response_lines) {
+      AddRow(details, line);
+    }
+    details->setExpanded(true);
+  }
+  step_row->setExpanded(true);
+}
+
 void AddSteps(QTreeWidgetItem* test_item, const TestRecord& test) {
-  int number = 1;
+  qsizetype number = 1;
   for (const TestStep& step : test.steps) {
-    QTreeWidgetItem* step_row = AddRow(test_item, Text("Step %1").arg(number));
+    AddStep(test_item, step, number);
     ++number;
-    AddPacket(step_row, Text("Packet sent"), step.sent);
-    if (step.show_response && step.has_response) {
-      AddPacket(step_row, Text("Response received"), step.response);
-    } else if (step.show_response && step.response_lines.isEmpty()) {
-      AddRow(step_row, Text("Response received: No response"));
-    }
-    if (step.show_response && !step.response_lines.isEmpty()) {
-      QTreeWidgetItem* details =
-          AddRow(step_row, step.has_response ? Text("Feedback")
-                                             : Text("Response received"));
-      for (const QString& line : step.response_lines) {
-        AddRow(details, line);
-      }
-      details->setExpanded(true);
-    }
-    step_row->setExpanded(true);
   }
 }
 
@@ -878,6 +887,31 @@ void MainWindow::AppendTest(const TestRecord& test) {
   auto* empty = findChild<QLabel*>(Text("run_log_empty"));
   if (empty != nullptr) {
     empty->hide();
+  }
+}
+
+void MainWindow::AppendTestStep(const QString& test_number,
+                                const TestStep& step, const QString& status) {
+  auto* tree = findChild<QTreeWidget*>(Text("run_tree"));
+  if (tree == nullptr) {
+    return;
+  }
+  QTreeWidgetItem* item =
+      tree->topLevelItemCount() > 0 ? tree->topLevelItem(0) : nullptr;
+  if (item == nullptr || tests_.empty() || item->text(1) != test_number) {
+    TestRecord record;
+    record.number = test_number;
+    record.status = status;
+    record.steps.append(step);
+    AppendTest(record);
+    return;
+  }
+  tests_.back().steps.append(step);
+  tests_.back().status = status;
+  item->setText(2, status);
+  item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
+  if (item->childCount() > 0) {
+    AddStep(item, step, item->childCount() + 1);
   }
 }
 
