@@ -110,8 +110,8 @@ void FramedDialog::CenterOnAnchor() {
   const QRect bounds = target->availableGeometry();
   const QRect area = use_anchor ? anchor->frameGeometry() : bounds;
   const QSize size = frameGeometry().size();
-  const int x = area.center().x() - size.width() / 2;
-  const int y = area.center().y() - size.height() / 2;
+  const int x = area.center().x() - (size.width() / 2);
+  const int y = area.center().y() - (size.height() / 2);
   move(
       std::max(bounds.left(), std::min(x, bounds.right() - size.width() + 1)),
       std::max(bounds.top(), std::min(y, bounds.bottom() - size.height() + 1)));
