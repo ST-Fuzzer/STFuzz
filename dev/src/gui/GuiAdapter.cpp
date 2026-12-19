@@ -69,6 +69,33 @@ QString RoleText(dw::DeviceRole role) {
   return QStringLiteral("Device");
 }
 
+constexpr qint64 kMsPerSecond = 1000;
+constexpr qint64 kSecondsPerMinute = 60;
+constexpr qint64 kSecondsPerHour = 3600;
+constexpr int kTimeFieldWidth = 2;
+constexpr int kDecimalBase = 10;
+
+QString FormatElapsed(qint64 ms) {
+  const qint64 seconds = ms / kMsPerSecond;
+  return QStringLiteral("%1:%2:%3")
+      .arg(seconds / kSecondsPerHour, kTimeFieldWidth, kDecimalBase,
+           QLatin1Char('0'))
+      .arg(seconds / kSecondsPerMinute % kSecondsPerMinute, kTimeFieldWidth,
+           kDecimalBase, QLatin1Char('0'))
+      .arg(seconds % kSecondsPerMinute, kTimeFieldWidth, kDecimalBase,
+           QLatin1Char('0'));
+}
+
+QString FormatRate(std::uint64_t packets, qint64 ms) {
+  if (ms <= 0 || packets == 0) {
+    return QString();
+  }
+  const double per_second = static_cast<double>(packets) *
+                            static_cast<double>(kMsPerSecond) /
+                            static_cast<double>(ms);
+  return QString::number(per_second, 'f', 1) + QStringLiteral(" pkt/s");
+}
+
 }  // namespace
 
 GuiAdapter::GuiAdapter(controller::MainController& c, QObject* parent)
@@ -109,7 +136,9 @@ GuiAdapter::GuiAdapter(controller::MainController& c, QObject* parent)
 
   controller_.on_run_status = [this](const std::string& state,
                                      const std::string& message) {
-    LogRunState(QString::fromStdString(state));
+    const QString run_state = QString::fromStdString(state);
+    LogRunState(run_state);
+    UpdateTiming(run_state);
     emit RunStatusChanged(QString::fromStdString(state),
                           QString::fromStdString(message));
   };
@@ -234,6 +263,18 @@ int StatusRank(const std::string& status) {
 
 }  // namespace
 
+namespace {
+
+main_window::TestStep StepWithStatus(
+    const std::string& frame, const std::string& status,
+    const std::unordered_map<std::string, std::string>& feedback) {
+  main_window::TestStep step = StepFromFrame(frame, feedback);
+  step.status = QString::fromStdString(status);
+  return step;
+}
+
+}  // namespace
+
 void GuiAdapter::OnFrameFinished(
     std::uint64_t number, const std::string& status, const std::string& frame,
     const std::unordered_map<std::string, std::string>& feedback) {
@@ -245,10 +286,11 @@ void GuiAdapter::OnFrameFinished(
   if (steps_in_test_ == 0 || StatusRank(status) > StatusRank(worst_status_)) {
     worst_status_ = status;
   }
+  packets_done_ = number;
   ++steps_in_test_;
   const bool test_done = steps_in_test_ >= frames_per_test_;
   emit TestStepFinished(QString::number(test_counts_.done + 1),
-                        StepFromFrame(frame, feedback),
+                        StepWithStatus(frame, status, feedback),
                         test_done ? QString::fromStdString(worst_status_)
                                   : QStringLiteral("Running"));
   if (!test_done) {
@@ -327,6 +369,48 @@ void GuiAdapter::LogRunState(const QString& state) {
   }
 }
 
+void GuiAdapter::UpdateTiming(const QString& state) {
+  const bool running = state == QStringLiteral("Running");
+  const bool paused = state == QStringLiteral("Paused");
+  const bool ended = state == QStringLiteral("Finished") ||
+                     state == QStringLiteral("Stopped") ||
+                     state == QStringLiteral("Failed");
+  if (!running && !paused && !ended) {
+    return;
+  }
+  if (state != timing_state_) {
+    const bool was_active = timing_state_ == QStringLiteral("Running") ||
+                            timing_state_ == QStringLiteral("Paused");
+    if (running && timing_state_ != QStringLiteral("Paused")) {
+      accumulated_ms_ = 0;
+      packets_done_ = 0;
+      last_elapsed_.clear();
+      last_rate_.clear();
+    } else if (ended && !was_active) {
+      accumulated_ms_ = 0;
+    }
+    if (clock_running_) {
+      accumulated_ms_ += run_clock_.elapsed();
+      clock_running_ = false;
+    }
+    if (running) {
+      run_clock_.start();
+      clock_running_ = true;
+    }
+    timing_state_ = state;
+  }
+  const qint64 elapsed_ms =
+      accumulated_ms_ + (clock_running_ ? run_clock_.elapsed() : 0);
+  const QString elapsed = FormatElapsed(elapsed_ms);
+  const QString rate = FormatRate(packets_done_, elapsed_ms);
+  if (elapsed == last_elapsed_ && rate == last_rate_) {
+    return;
+  }
+  last_elapsed_ = elapsed;
+  last_rate_ = rate;
+  emit TimingChanged(elapsed, rate);
+}
+
 void GuiAdapter::ExitRun() { controller_.ExitRun(); }
 void GuiAdapter::SendAllDevices() { controller_.SendAllDevices(); }
 
@@ -335,6 +419,8 @@ void GuiAdapter::AttachMainWindow(main_window::MainWindow* window) const {
   if (window == nullptr) {
     return;
   }
+  QObject::connect(this, &GuiAdapter::TimingChanged, window,
+                   &MainWin::SetTiming);
   QObject::connect(window, &MainWin::StartRequested, this,
                    &GuiAdapter::StartCampaign);
   QObject::connect(window, &MainWin::PauseRequested, this,
