@@ -88,7 +88,7 @@ QString FormatElapsed(qint64 ms) {
 
 QString FormatRate(std::uint64_t packets, qint64 ms) {
   if (ms <= 0 || packets == 0) {
-    return QString();
+    return {};
   }
   const double per_second = static_cast<double>(packets) *
                             static_cast<double>(kMsPerSecond) /
