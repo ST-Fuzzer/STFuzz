@@ -125,7 +125,6 @@ class MainWindow : public QMainWindow {
   void OnRunItemExpanded(QTreeWidgetItem* item);
   void OnCampaignStarted();
 
-
   std::vector<TestRecord> tests_;
   QString packets_text_;
   bool run_loaded_ = false;
