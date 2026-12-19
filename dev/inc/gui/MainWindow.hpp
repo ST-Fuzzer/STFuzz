@@ -60,6 +60,7 @@ struct TestStep {
   bool has_response = false;
   bool show_response = true;
   QList<QString> response_lines;
+  QString status;
 };
 
 struct TestRecord {

@@ -70,6 +70,8 @@ constexpr int kPercentMax = 100;
 constexpr int kHexBase = 16;
 constexpr int kHexDigits = 2;
 constexpr qsizetype kSummaryBytes = 8;
+constexpr int kStepStatusRole = Qt::UserRole + 1;
+constexpr int kHasProblemRole = Qt::UserRole + 2;
 
 enum class SaveChoice : std::uint8_t { kSave, kDontSave, kCancel };
 
@@ -287,7 +289,12 @@ void AddPacket(QTreeWidgetItem* parent, const QString& title,
   if (packet.bytes.isEmpty()) {
     return;
   }
-  AddRow(row, Text("Bytes: ") + HexText(packet.bytes, packet.bytes.size()));
+  QString bytes_text =
+      Text("Bytes: ") + HexText(packet.bytes, packet.bytes.size());
+  if (!packet.decimal.isEmpty()) {
+    bytes_text += Text(" (") + packet.decimal + Text(")");
+  }
+  AddRow(row, bytes_text);
   const QList<PacketLayer> layers =
       packet.layers.isEmpty() ? MacLayers(packet.bytes) : packet.layers;
   for (const PacketLayer& layer : layers) {
@@ -303,6 +310,8 @@ void AddPacket(QTreeWidgetItem* parent, const QString& title,
 void AddStep(QTreeWidgetItem* test_item, const TestStep& step,
              qsizetype number) {
   QTreeWidgetItem* step_row = AddRow(test_item, Text("Step %1").arg(number));
+  step_row->setData(0, kStepStatusRole, step.status);
+  step_row->setData(0, kStepStatusRole, step.status);
   AddPacket(step_row, Text("Packet sent"), step.sent);
   if (step.show_response && step.has_response) {
     AddPacket(step_row, Text("Response received"), step.response);
@@ -345,10 +354,83 @@ QFrame* MakeSeparator() {
   return line;
 }
 
-QComboBox* MakeVerbosity(std::initializer_list<const char*> items) {
+QComboBox* MakeVerbosity(const char* object_name,
+                         std::initializer_list<const char*> items) {
   auto* combo = new QComboBox;
+  combo->setObjectName(Text(object_name));
   combo->addItems(Texts(items));
   return combo;
+}
+
+bool IsProblemStatus(const QString& status) {
+  return status == Text("Send failed") || status == Text("Error") ||
+         status == Text("Timeout") || status == Text("Crashed");
+}
+
+bool IsProblemLevel(const QString& level) {
+  return level == Text("ERROR") || level == Text("WARN");
+}
+
+void ApplyFilter(QTreeWidget* tree, const QComboBox* verbosity, int column,
+                 bool (*is_problem)(const QString&), QLabel* count) {
+  const bool problems_only =
+      verbosity != nullptr && verbosity->currentIndex() == 1;
+  int visible = 0;
+  for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* item = tree->topLevelItem(i);
+    const bool show = !problems_only || is_problem(item->text(column));
+    item->setHidden(!show);
+    if (show) {
+      ++visible;
+    }
+  }
+  if (count != nullptr) {
+    count->setText(EntriesText(visible));
+  }
+}
+
+bool TestHasProblem(const TestRecord& test) {
+  if (test.steps.isEmpty()) {
+    return IsProblemStatus(test.status);
+  }
+  return std::any_of(
+      test.steps.begin(), test.steps.end(),
+      [](const TestStep& step) { return IsProblemStatus(step.status); });
+}
+
+void ApplyRunFilter(QTreeWidget* tree, const QComboBox* verbosity,
+                    QLabel* count) {
+  const bool problems_only =
+      verbosity != nullptr && verbosity->currentIndex() == 1;
+  int visible = 0;
+  for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* test = tree->topLevelItem(i);
+    const bool show = !problems_only || test->data(0, kHasProblemRole).toBool();
+    test->setHidden(!show);
+    if (show) {
+      ++visible;
+    }
+    for (int k = 0; k < test->childCount(); ++k) {
+      QTreeWidgetItem* step = test->child(k);
+      step->setHidden(
+          problems_only &&
+          !IsProblemStatus(step->data(0, kStepStatusRole).toString()));
+    }
+  }
+  if (count != nullptr) {
+    count->setText(EntriesText(visible));
+  }
+}
+
+void RefreshRunFilter(const QWidget* window, QTreeWidget* tree) {
+  ApplyRunFilter(tree, window->findChild<QComboBox*>(Text("run_verbosity")),
+                 window->findChild<QLabel*>(Text("run_log_count")));
+}
+
+void RefreshEventFilter(const QWidget* window, QTreeWidget* tree) {
+  ApplyFilter(tree, window->findChild<QComboBox*>(Text("event_verbosity")), 1,
+              IsProblemLevel,
+              window->findChild<QLabel*>(Text("event_log_count")));
 }
 
 QTreeWidget* MakeTree(const char* object_name, const QStringList& headers,
@@ -581,27 +663,33 @@ QWidget* MakeRunLogPanel() {
   empty->setAttribute(Qt::WA_TransparentForMouseEvents);
   grid->addWidget(empty, 0, 0, Qt::AlignCenter);
 
-  return MakePanel("Run log", body, {MakeLabel("Click a test to open it", "")},
-                   {
-                       MakeLabel("Verbosity", ""),
-                       MakeVerbosity({"All tests", "Problems only"}),
-                       MakeLabel("0 entries", "run_log_count"),
+  QComboBox* verbosity =
+      MakeVerbosity("run_verbosity", {"All tests", "Problems only"});
+  auto* count = MakeLabel("0 entries", "run_log_count");
+  QObject::connect(verbosity, &QComboBox::currentIndexChanged, run_tree,
+                   [run_tree, verbosity, count] {
+                     ApplyRunFilter(run_tree, verbosity, count);
                    });
+
+  return MakePanel("Run log", body, {MakeLabel("Click a test to open it", "")},
+                   {MakeLabel("Verbosity", ""), verbosity, count});
 }
 
 QWidget* MakeEventLogPanel() {
   const QList<QStringList> events;
+  QTreeWidget* event_tree = MakeTree(
+      "event_tree", Texts({"Time", "Level", "Source", "Message"}), events);
+  QComboBox* verbosity =
+      MakeVerbosity("event_verbosity", {"All events", "Problems only"});
+  auto* count = MakeLabel("0 entries", "event_log_count");
+  QObject::connect(verbosity, &QComboBox::currentIndexChanged, event_tree,
+                   [event_tree, verbosity, count] {
+                     ApplyFilter(event_tree, verbosity, 1, IsProblemLevel,
+                                 count);
+                   });
 
-  return MakePanel(
-      "Event log",
-      MakeTree("event_tree", Texts({"Time", "Level", "Source", "Message"}),
-               events),
-      {},
-      {
-          MakeLabel("Verbosity", ""),
-          MakeVerbosity({"All events", "Problems only"}),
-          MakeLabel("0 entries", "event_log_count"),
-      });
+  return MakePanel("Event log", event_tree, {},
+                   {MakeLabel("Verbosity", ""), verbosity, count});
 }
 
 QWidget* MakeRightColumn() {
@@ -873,6 +961,7 @@ void MainWindow::AppendTest(const TestRecord& test) {
   auto* item =
       new QTreeWidgetItem(QStringList{NowText(), test.number, test.status});
   item->setData(0, Qt::UserRole, static_cast<qulonglong>(tests_.size()));
+  item->setData(0, kHasProblemRole, TestHasProblem(test));
   if (!test.steps.isEmpty()) {
     item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
   }
@@ -883,7 +972,7 @@ void MainWindow::AppendTest(const TestRecord& test) {
     }
   }
   tree->insertTopLevelItem(0, item);
-  SetLabelText(this, "run_log_count", EntriesText(tree->topLevelItemCount()));
+  RefreshRunFilter(this, tree);
   auto* empty = findChild<QLabel*>(Text("run_log_empty"));
   if (empty != nullptr) {
     empty->hide();
@@ -907,11 +996,16 @@ void MainWindow::AppendTestStep(const QString& test_number,
     return;
   }
   tests_.back().steps.append(step);
+  if (IsProblemStatus(step.status)) {
+    item->setData(0, kHasProblemRole, true);
+  }
   tests_.back().status = status;
   item->setText(2, status);
+  RefreshRunFilter(this, tree);
   item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
   if (item->childCount() > 0) {
     AddStep(item, step, item->childCount() + 1);
+    RefreshRunFilter(this, tree);
   }
 }
 
@@ -941,7 +1035,7 @@ void MainWindow::AppendEvent(const QString& level, const QString& source,
   }
   tree->addTopLevelItem(item);
   tree->scrollToItem(item);
-  SetLabelText(this, "event_log_count", EntriesText(tree->topLevelItemCount()));
+  RefreshEventFilter(this, tree);
 }
 
 void MainWindow::SetStepState(Step step, StepState state) {
@@ -995,6 +1089,10 @@ void MainWindow::OnRunItemExpanded(QTreeWidgetItem* item) {
       static_cast<std::size_t>(item->data(0, Qt::UserRole).toULongLong());
   if (index < tests_.size()) {
     AddSteps(item, tests_[index]);
+    auto* tree = findChild<QTreeWidget*>(Text("run_tree"));
+    if (tree != nullptr) {
+      RefreshRunFilter(this, tree);
+    }
   }
 }
 

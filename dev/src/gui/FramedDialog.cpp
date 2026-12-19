@@ -2,7 +2,9 @@
 
 #include <QtCore/qnamespace.h>
 #include <QtCore/qstring.h>
+#include <QtCore/qtimer.h>
 #include <QtGui/qevent.h>
+#include <QtGui/qscreen.h>
 #include <QtGui/qwindow.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qdialog.h>
@@ -10,6 +12,8 @@
 #include <QtWidgets/qlabel.h>
 #include <QtWidgets/qpushbutton.h>
 #include <QtWidgets/qwidget.h>
+
+#include <algorithm>
 
 #include "gui/GuiStyle.hpp"
 
@@ -90,6 +94,27 @@ void FramedDialog::SetViewOnly(bool view_only) {
 void FramedDialog::showEvent(QShowEvent* event) {
   QDialog::showEvent(event);
   ShowDim();
+  if (!event->spontaneous()) {
+    QTimer::singleShot(0, this, [this] { CenterOnAnchor(); });
+  }
+}
+
+void FramedDialog::CenterOnAnchor() {
+  const QWidget* anchor = anchor_ != nullptr ? anchor_ : parentWidget();
+  const bool use_anchor =
+      anchor != nullptr && anchor->isVisible() && !anchor->isMinimized();
+  const QScreen* target = use_anchor ? anchor->screen() : screen();
+  if (target == nullptr) {
+    return;
+  }
+  const QRect bounds = target->availableGeometry();
+  const QRect area = use_anchor ? anchor->frameGeometry() : bounds;
+  const QSize size = frameGeometry().size();
+  const int x = area.center().x() - size.width() / 2;
+  const int y = area.center().y() - size.height() / 2;
+  move(
+      std::max(bounds.left(), std::min(x, bounds.right() - size.width() + 1)),
+      std::max(bounds.top(), std::min(y, bounds.bottom() - size.height() + 1)));
 }
 
 void FramedDialog::hideEvent(QHideEvent* event) {

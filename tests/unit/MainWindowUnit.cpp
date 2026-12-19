@@ -371,6 +371,100 @@ TEST_F(MainWindowTest, PanelsSmokeTest) {
   EXPECT_EQ(event_tree->topLevelItemCount(), 1);
 }
 
+TEST_F(MainWindowTest, EventLogVerbosityShowsOnlyProblems) {
+  auto* tree = window_.findChild<QTreeWidget*>(QString::fromUtf8("event_tree"));
+  auto* verbosity =
+      window_.findChild<QWidget*>(QString::fromUtf8("event_verbosity"));
+  auto* count = Label("event_log_count");
+  ASSERT_NE(tree, nullptr);
+  ASSERT_NE(verbosity, nullptr);
+  ASSERT_NE(count, nullptr);
+  const int base = tree->topLevelItemCount();
+
+  window_.AppendEvent(QString::fromUtf8("INFO"), QString::fromUtf8("App"),
+                      QString::fromUtf8("Started"));
+  window_.AppendEvent(QString::fromUtf8("ERROR"), QString::fromUtf8("App"),
+                      QString::fromUtf8("Failed"));
+  verbosity->setProperty("currentIndex", 1);
+  EXPECT_TRUE(tree->topLevelItem(base)->isHidden());
+  EXPECT_FALSE(tree->topLevelItem(base + 1)->isHidden());
+  EXPECT_EQ(count->text(), QString::fromUtf8("1 entries"));
+
+  window_.AppendEvent(QString::fromUtf8("INFO"), QString::fromUtf8("App"),
+                      QString::fromUtf8("Later"));
+  EXPECT_TRUE(tree->topLevelItem(base + 2)->isHidden());
+
+  verbosity->setProperty("currentIndex", 0);
+  EXPECT_FALSE(tree->topLevelItem(base)->isHidden());
+  EXPECT_EQ(count->text(), QString::fromUtf8("%1 entries").arg(base + 3));
+}
+
+TEST_F(MainWindowTest, RunLogVerbosityShowsOnlyProblemTests) {
+  auto* tree = window_.findChild<QTreeWidget*>(QString::fromUtf8("run_tree"));
+  auto* verbosity =
+      window_.findChild<QWidget*>(QString::fromUtf8("run_verbosity"));
+  auto* count = Label("run_log_count");
+  ASSERT_NE(tree, nullptr);
+  ASSERT_NE(verbosity, nullptr);
+  ASSERT_NE(count, nullptr);
+
+  window_.AppendTest(QString::fromUtf8("1"), QString::fromUtf8("Response"));
+  window_.AppendTest(QString::fromUtf8("2"), QString::fromUtf8("Timeout"));
+  verbosity->setProperty("currentIndex", 1);
+  EXPECT_FALSE(tree->topLevelItem(0)->isHidden());
+  EXPECT_TRUE(tree->topLevelItem(1)->isHidden());
+  EXPECT_EQ(count->text(), QString::fromUtf8("1 entries"));
+
+  verbosity->setProperty("currentIndex", 0);
+  EXPECT_FALSE(tree->topLevelItem(1)->isHidden());
+  EXPECT_EQ(count->text(), QString::fromUtf8("2 entries"));
+}
+
+TEST_F(MainWindowTest, RunLogVerbosityFiltersStepsByStepStatus) {
+  auto* tree = window_.findChild<QTreeWidget*>(QString::fromUtf8("run_tree"));
+  auto* verbosity =
+      window_.findChild<QWidget*>(QString::fromUtf8("run_verbosity"));
+  auto* count = Label("run_log_count");
+  ASSERT_NE(tree, nullptr);
+  ASSERT_NE(verbosity, nullptr);
+  ASSERT_NE(count, nullptr);
+
+  TestStep good;
+  good.sent.bytes = QByteArray::fromHex("0102");
+  good.status = QString::fromUtf8("Response");
+  TestStep bad = good;
+  bad.status = QString::fromUtf8("Timeout");
+
+  TestRecord mixed;
+  mixed.number = QString::fromUtf8("1");
+  mixed.status = QString::fromUtf8("Timeout");
+  mixed.steps.push_back(good);
+  mixed.steps.push_back(bad);
+  window_.AppendTest(mixed);
+
+  TestRecord clean;
+  clean.number = QString::fromUtf8("2");
+  clean.status = QString::fromUtf8("Response");
+  clean.steps.push_back(good);
+  window_.AppendTest(clean);
+
+  verbosity->setProperty("currentIndex", 1);
+  EXPECT_TRUE(tree->topLevelItem(0)->isHidden());
+  auto* item = tree->topLevelItem(1);
+  EXPECT_FALSE(item->isHidden());
+  EXPECT_EQ(count->text(), QString::fromUtf8("1 entries"));
+
+  item->setExpanded(true);
+  ASSERT_EQ(item->childCount(), 2);
+  EXPECT_TRUE(item->child(0)->isHidden());
+  EXPECT_FALSE(item->child(1)->isHidden());
+
+  verbosity->setProperty("currentIndex", 0);
+  EXPECT_FALSE(tree->topLevelItem(0)->isHidden());
+  EXPECT_FALSE(item->child(0)->isHidden());
+  EXPECT_EQ(count->text(), QString::fromUtf8("2 entries"));
+}
+
 TEST_F(MainWindowTest, ExitRun) {
   auto* exit_btn = Button("exit_run");
   ASSERT_NE(exit_btn, nullptr);
