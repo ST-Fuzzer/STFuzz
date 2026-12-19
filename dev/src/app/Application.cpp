@@ -1,5 +1,7 @@
 #include "app/Application.hpp"
 
+#include <QtCore/qtimer.h>
+#include <QtGui/qscreen.h>
 #include <QtWidgets/qapplication.h>
 
 #include <array>
@@ -56,6 +58,16 @@ stfuzz::utils::ErrorCode Application::Run() {
   adapter.AttachWindowController(&window_controller);
 
   main_window.show();
+  QTimer::singleShot(0, &main_window, [&main_window] {
+    const QScreen* screen = main_window.screen();
+    if (screen == nullptr) {
+      return;
+    }
+    const QRect area = screen->availableGeometry();
+    const QSize size = main_window.frameGeometry().size();
+    main_window.move(area.center().x() - size.width() / 2,
+                     area.center().y() - size.height() / 2);
+  });
 
   const stfuzz::utils::ErrorCode status = window_controller.OpenStartWindow();
   if (!stfuzz::utils::IsOk(status)) {

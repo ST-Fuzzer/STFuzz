@@ -266,6 +266,9 @@ stfuzz::utils::ErrorCode WindowController::ShowWindow(QDialog* window) {
     }
   });
 
+  if (auto* framed = qobject_cast<framed_dialog::FramedDialog*>(window)) {
+    framed->SetAnchor(main_window_);
+  }
   window->show();
 
   if (previous != nullptr) {
